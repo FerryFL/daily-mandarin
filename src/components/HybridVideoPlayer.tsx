@@ -1,0 +1,463 @@
+"use client";
+
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useId,
+  useState,
+} from "react";
+import { Maximize2, Play } from "lucide-react";
+import { formatTime } from "@/lib/mandarin/processor";
+import type { VideoSourceType } from "@/types/mandarin";
+
+export interface HybridPlayerHandle {
+  play: () => void;
+  pause: () => void;
+  seekTo: (seconds: number, autoPlay?: boolean) => void;
+  setPlaybackRate: (rate: number) => void;
+}
+
+interface HybridVideoPlayerProps {
+  sourceType: VideoSourceType;
+  videoUrl: string;
+  youtubeId?: string | null;
+  onTimeUpdate: (currentTime: number) => void;
+  onPlayStateChange?: (isPlaying: boolean) => void;
+  onDurationChange?: (durationSeconds: number) => void;
+  initialTime?: number;
+  initialPlaybackRate?: number;
+  /** When true, hides native YouTube/HTML5 controls and renders our custom player chrome */
+  customControls?: boolean;
+  /** Optional clip bounds for custom scrubber display */
+  clipStart?: number;
+  clipEnd?: number | null;
+}
+
+declare global {
+  interface Window {
+    YT?: {
+      Player: new (
+        elementId: string,
+        config: {
+          videoId: string;
+          playerVars?: Record<string, string | number>;
+          events?: {
+            onReady?: (event: { target: YTPlayerInstance }) => void;
+            onApiChange?: (event: { target: YTPlayerInstance }) => void;
+            onStateChange?: (event: {
+              data: number;
+              target: YTPlayerInstance;
+            }) => void;
+          };
+        }
+      ) => YTPlayerInstance;
+      PlayerState?: {
+        PLAYING: number;
+        PAUSED: number;
+        ENDED: number;
+      };
+    };
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+interface YTPlayerInstance {
+  playVideo: () => void;
+  pauseVideo: () => void;
+  seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  setPlaybackRate: (rate: number) => void;
+  unloadModule?: (moduleName: string) => void;
+  destroy: () => void;
+}
+
+let ytApiPromise: Promise<void> | null = null;
+
+function loadYouTubeIframeAPI(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApiPromise) return ytApiPromise;
+
+  ytApiPromise = new Promise<void>((resolve) => {
+    const existingCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (existingCallback) existingCallback();
+      resolve();
+    };
+    const script = document.createElement("script");
+    script.src = "https://www.youtube.com/iframe_api";
+    script.async = true;
+    document.head.appendChild(script);
+  });
+
+  return ytApiPromise;
+}
+
+export const HybridVideoPlayer = forwardRef<
+  HybridPlayerHandle,
+  HybridVideoPlayerProps
+>(function HybridVideoPlayer(
+  {
+    sourceType,
+    videoUrl,
+    youtubeId,
+    onTimeUpdate,
+    onPlayStateChange,
+    onDurationChange,
+    initialTime = 0,
+    initialPlaybackRate = 1,
+    customControls = false,
+    clipStart = 0,
+    clipEnd = null,
+  },
+  ref
+) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const ytReadyRef = useRef(false);
+  const pollTimerRef = useRef<number | null>(null);
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  const onPlayStateChangeRef = useRef(onPlayStateChange);
+  const onDurationChangeRef = useRef(onDurationChange);
+  const reactId = useId().replace(/:/g, "");
+  const ytContainerId = `yt-player-${reactId}`;
+
+  const [localPlaying, setLocalPlaying] = useState(false);
+  const [localTime, setLocalTime] = useState(initialTime);
+  const [localDuration, setLocalDuration] = useState(0);
+
+  useEffect(() => {
+    onTimeUpdateRef.current = onTimeUpdate;
+  }, [onTimeUpdate]);
+
+  useEffect(() => {
+    onPlayStateChangeRef.current = onPlayStateChange;
+  }, [onPlayStateChange]);
+
+  useEffect(() => {
+    onDurationChangeRef.current = onDurationChange;
+  }, [onDurationChange]);
+
+  const doPlay = () => {
+    if (sourceType === "upload") {
+      htmlVideoRef.current?.play().catch(() => {});
+    } else if (ytReadyRef.current) {
+      ytPlayerRef.current?.playVideo();
+    }
+  };
+
+  const doPause = () => {
+    if (sourceType === "upload") {
+      htmlVideoRef.current?.pause();
+    } else if (ytReadyRef.current) {
+      ytPlayerRef.current?.pauseVideo();
+    }
+  };
+
+  const doSeek = (seconds: number, autoPlay = false) => {
+    setLocalTime(seconds);
+    if (sourceType === "upload" && htmlVideoRef.current) {
+      htmlVideoRef.current.currentTime = seconds;
+      onTimeUpdateRef.current(seconds);
+      if (autoPlay) {
+        htmlVideoRef.current.play().catch(() => {});
+      }
+    } else if (ytReadyRef.current && ytPlayerRef.current) {
+      ytPlayerRef.current.seekTo(seconds, true);
+      onTimeUpdateRef.current(seconds);
+      if (autoPlay) {
+        ytPlayerRef.current.playVideo();
+      }
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    play: doPlay,
+    pause: doPause,
+    seekTo: doSeek,
+    setPlaybackRate: (rate: number) => {
+      if (sourceType === "upload" && htmlVideoRef.current) {
+        htmlVideoRef.current.playbackRate = rate;
+      } else if (ytReadyRef.current && ytPlayerRef.current) {
+        ytPlayerRef.current.setPlaybackRate(rate);
+      }
+    },
+  }));
+
+  // Initialize YouTube IFrame Player
+  useEffect(() => {
+    if (sourceType !== "youtube" || !youtubeId) return;
+
+    let cancelled = false;
+    ytReadyRef.current = false;
+
+    loadYouTubeIframeAPI().then(() => {
+      if (cancelled || !window.YT?.Player) return;
+
+      const player = new window.YT.Player(ytContainerId, {
+        videoId: youtubeId,
+        playerVars: {
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1,
+          cc_load_policy: 0,
+          iv_load_policy: 3,
+          controls: customControls ? 0 : 1,
+          disablekb: customControls ? 1 : 0,
+          fs: customControls ? 0 : 1,
+          start: initialTime > 0 ? Math.floor(initialTime) : 0,
+        },
+        events: {
+          onReady: (event) => {
+            if (cancelled) return;
+            ytPlayerRef.current = event.target;
+            ytReadyRef.current = true;
+            // Force-disable YouTube's built-in CC overlay
+            try {
+              event.target.unloadModule?.("captions");
+              event.target.unloadModule?.("cc");
+            } catch {
+              // ignore
+            }
+            const dur = event.target.getDuration?.();
+            if (typeof dur === "number" && dur > 0) {
+              setLocalDuration(dur);
+              onDurationChangeRef.current?.(dur);
+            }
+            if (initialPlaybackRate !== 1) {
+              event.target.setPlaybackRate(initialPlaybackRate);
+            }
+            if (initialTime > 0) {
+              event.target.seekTo(initialTime, true);
+              setLocalTime(initialTime);
+              onTimeUpdateRef.current(initialTime);
+            }
+          },
+          onApiChange: (event) => {
+            if (cancelled) return;
+            try {
+              event.target.unloadModule?.("captions");
+              event.target.unloadModule?.("cc");
+            } catch {
+              // ignore
+            }
+          },
+          onStateChange: (event) => {
+            if (cancelled) return;
+            const playing =
+              event.data === (window.YT?.PlayerState?.PLAYING ?? 1);
+            setLocalPlaying(playing);
+            onPlayStateChangeRef.current?.(playing);
+
+            if (playing) {
+              try {
+                event.target.unloadModule?.("captions");
+                event.target.unloadModule?.("cc");
+              } catch {
+                // ignore
+              }
+              if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+              pollTimerRef.current = window.setInterval(() => {
+                if (ytPlayerRef.current) {
+                  const t = ytPlayerRef.current.getCurrentTime();
+                  if (typeof t === "number" && !Number.isNaN(t)) {
+                    setLocalTime(t);
+                    onTimeUpdateRef.current(t);
+                  }
+                }
+              }, 120);
+            } else {
+              if (pollTimerRef.current) {
+                window.clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+              }
+              if (ytPlayerRef.current) {
+                const t = ytPlayerRef.current.getCurrentTime();
+                if (typeof t === "number" && !Number.isNaN(t)) {
+                  setLocalTime(t);
+                  onTimeUpdateRef.current(t);
+                }
+              }
+            }
+          },
+        },
+      });
+
+      ytPlayerRef.current = player;
+    });
+
+    return () => {
+      cancelled = true;
+      ytReadyRef.current = false;
+      if (pollTimerRef.current) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      if (ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        ytPlayerRef.current = null;
+      }
+    };
+  }, [
+    sourceType,
+    youtubeId,
+    ytContainerId,
+    initialTime,
+    initialPlaybackRate,
+    customControls,
+  ]);
+
+  // Apply initialTime & initialPlaybackRate for HTML5 video
+  useEffect(() => {
+    if (sourceType !== "upload" || !htmlVideoRef.current) return;
+    const videoEl = htmlVideoRef.current;
+    const handleLoaded = () => {
+      if (initialPlaybackRate !== 1) {
+        videoEl.playbackRate = initialPlaybackRate;
+      }
+      if (initialTime > 0) {
+        videoEl.currentTime = initialTime;
+        setLocalTime(initialTime);
+        onTimeUpdateRef.current(initialTime);
+      }
+    };
+    videoEl.addEventListener("loadedmetadata", handleLoaded);
+    return () => videoEl.removeEventListener("loadedmetadata", handleLoaded);
+  }, [sourceType, initialTime, initialPlaybackRate]);
+
+  const effectiveEnd = clipEnd ?? (localDuration > 0 ? localDuration : 1);
+  const effectiveSpan = Math.max(0.1, effectiveEnd - clipStart);
+  const scrubPct = Math.min(
+    100,
+    Math.max(0, ((localTime - clipStart) / effectiveSpan) * 100)
+  );
+
+  const handleScrubClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const targetSec = clipStart + ratio * effectiveSpan;
+    doSeek(targetSec, localPlaying);
+  };
+
+  const handleToggleFullscreen = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const el = wrapperRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else {
+      el.requestFullscreen?.().catch(() => {});
+    }
+  };
+
+  return (
+    <div
+      ref={wrapperRef}
+      className="relative w-full aspect-video bg-stone-950 rounded-2xl overflow-hidden shadow-lg group select-none"
+    >
+      {sourceType === "youtube" ? (
+        youtubeId ? (
+          <div
+            id={ytContainerId}
+            className={`w-full h-full ${customControls ? "pointer-events-none" : ""}`}
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-stone-400 text-sm">
+            YouTube Video ID tidak valid.
+          </div>
+        )
+      ) : (
+        <video
+          ref={htmlVideoRef}
+          src={videoUrl}
+          controls={!customControls}
+          playsInline
+          className="w-full h-full object-contain"
+          onLoadedMetadata={(e) => {
+            const dur = e.currentTarget.duration;
+            if (Number.isFinite(dur) && dur > 0) {
+              setLocalDuration(dur);
+              onDurationChangeRef.current?.(dur);
+            }
+          }}
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime;
+            setLocalTime(t);
+            onTimeUpdateRef.current(t);
+          }}
+          onPlay={() => {
+            setLocalPlaying(true);
+            onPlayStateChangeRef.current?.(true);
+          }}
+          onPause={() => {
+            setLocalPlaying(false);
+            onPlayStateChangeRef.current?.(false);
+          }}
+          onEnded={() => {
+            setLocalPlaying(false);
+            onPlayStateChangeRef.current?.(false);
+          }}
+        />
+      )}
+
+      {/* Custom Player Chrome Overlay (Tap to Play/Pause + Custom Scrubber + Fullscreen) */}
+      {customControls && (
+        <>
+          {/* Clickable Video Surface to toggle Play/Pause */}
+          <div
+            onClick={() => (localPlaying ? doPause() : doPlay())}
+            className="absolute inset-0 z-10 cursor-pointer flex items-center justify-center"
+          >
+            {!localPlaying && (
+              <div className="w-16 h-16 rounded-full bg-[#FF5A5F]/95 text-white flex items-center justify-center shadow-2xl border-4 border-white/80 transition-transform group-hover:scale-105">
+                <Play className="w-7 h-7 fill-current ml-1" />
+              </div>
+            )}
+          </div>
+
+          {/* Custom Bottom Progress Scrubber Overlay */}
+          <div className="absolute bottom-0 inset-x-0 z-20 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-3.5 pt-6 pb-2.5 flex items-center gap-2.5">
+            <span className="text-[11px] font-mono font-bold text-white/90 tabular-nums shrink-0">
+              {formatTime(Math.max(0, localTime - clipStart))}
+            </span>
+
+            <div
+              onClick={handleScrubClick}
+              className="flex-1 h-4 flex items-center cursor-pointer group/bar"
+            >
+              <div className="w-full h-1.5 group-hover/bar:h-2 rounded-full bg-white/25 overflow-hidden transition-all relative">
+                <div
+                  className="h-full bg-[#FF5A5F] rounded-full transition-all duration-100"
+                  style={{ width: `${scrubPct}%` }}
+                />
+              </div>
+            </div>
+
+            <span className="text-[11px] font-mono font-bold text-white/75 tabular-nums shrink-0">
+              {formatTime(effectiveSpan)}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleToggleFullscreen}
+              title="Layar penuh"
+              className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 cursor-pointer shrink-0"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+});
