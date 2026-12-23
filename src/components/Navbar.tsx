@@ -31,6 +31,8 @@ export function Navbar() {
   const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
   const mobileAccountRef = useRef<HTMLDivElement | null>(null);
 
+  const isWatchPage = pathname.startsWith("/watch/");
+
   // Close drawer & mobile account popover automatically on route change
   useEffect(() => {
     setDrawerOpen(false);
@@ -409,34 +411,36 @@ export function Navbar() {
         </aside>
       </div>
 
-      {/* Mobile Full-Width Bottom Navigation Bar (shown on all pages on mobile) */}
-      <nav
-        aria-label="Navigasi utama mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-t-2 border-stone-200 dark:border-[#343B54] shadow-[0_-6px_24px_rgba(0,0,0,0.08)] pb-[calc(0.85rem+env(safe-area-inset-bottom))]"
-      >
-        <div className="px-2 py-2 grid grid-cols-5 gap-1">
-          {mobileDockItems.map((item) => {
-            const Icon = item.icon;
-            const active = isRouteActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl transition-all ${
-                  active
-                    ? "bg-[#FF5A5F] text-white shadow-sm"
-                    : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
-                }`}
-              >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span className="text-[11px] font-extrabold leading-none truncate">
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Mobile Full-Width Bottom Navigation Bar (hidden on desktop and on /watch/* detail page) */}
+      {!isWatchPage && (
+        <nav
+          aria-label="Navigasi utama mobile"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-t-2 border-stone-200 dark:border-[#343B54] shadow-[0_-6px_24px_rgba(0,0,0,0.08)] pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="px-2 py-2 grid grid-cols-5 gap-1">
+            {mobileDockItems.map((item) => {
+              const Icon = item.icon;
+              const active = isRouteActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl transition-all ${
+                    active
+                      ? "bg-[#FF5A5F] text-white shadow-sm"
+                      : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
+                  }`}
+                >
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="text-[11px] font-extrabold leading-none truncate">
+                    {item.label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </>
   );
 }

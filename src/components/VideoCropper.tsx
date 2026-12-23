@@ -19,7 +19,7 @@ import {
 import { formatTime } from "@/lib/mandarin/processor";
 import type { VideoSourceType } from "@/types/mandarin";
 
-export const MAX_CLIP_DURATION_SECONDS = 900; // 15 minutes
+export const MAX_CLIP_DURATION_SECONDS = 1200; // 20 minutes
 
 type DragMode = "start" | "end" | "window" | "scrub" | null;
 
@@ -263,24 +263,24 @@ export function VideoCropper({
     return (
       <div className="rounded-2xl border-2 border-dashed border-stone-300 dark:border-[#3A415A] p-8 text-center text-xs text-stone-500 dark:text-stone-400">
         Masukkan link YouTube atau upload MP4 di atas untuk membuka{" "}
-        <strong>Video Trimmer Studio (maks. 15 menit)</strong>.
+        <strong>Video Trimmer Studio (maks. 20 menit)</strong>.
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Warning when original video > 15 minutes */}
+      {/* Warning when original video > 20 minutes */}
       {sourceExceedsLimit && (
         <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-[#FF5A5F] flex items-start gap-2.5 text-xs text-rose-900 dark:text-rose-200">
           <AlertTriangle className="w-4 h-4 text-[#FF5A5F] shrink-0 mt-0.5" />
           <div>
             <p className="font-extrabold">
-              Video asli berdurasi {formatTimecode(totalDuration)} (melebihi batas 15:00)!
+              Video asli berdurasi {formatTimecode(totalDuration)} (melebihi batas 20:00)!
             </p>
             <p className="mt-0.5 opacity-90">
               Geser handle kiri/kanan pada timeline di bawah untuk memotong durasi maksimal{" "}
-              <strong>15 menit (15:00)</strong>.
+              <strong>20 menit (20:00)</strong>.
             </p>
           </div>
         </div>
@@ -310,12 +310,12 @@ export function VideoCropper({
             {exceedsLimit ? (
               <>
                 <AlertTriangle className="w-3.5 h-3.5" />
-                {formatTimecode(clipLength)} / 15:00 MAX
+                {formatTimecode(clipLength)} / 20:00 MAX
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                Durasi Clip: {formatTimecode(clipLength)} / 15:00
+                Durasi Clip: {formatTimecode(clipLength)} / 20:00
               </>
             )}
           </span>

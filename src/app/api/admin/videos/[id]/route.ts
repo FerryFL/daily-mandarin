@@ -50,7 +50,7 @@ export async function PUT(
   const body = await req.json();
   const { video, sections = [], captions = [] } = body;
 
-  const MAX_CLIP_SECONDS = 900; // 15 minutes
+  const MAX_CLIP_SECONDS = 1200; // 20 minutes
   const clipStart = Math.max(0, Number(video.clip_start_seconds) || 0);
   const clipEnd =
     video.clip_end_seconds != null && video.clip_end_seconds !== ""
@@ -66,7 +66,7 @@ export async function PUT(
     }
     if (clipEnd - clipStart > MAX_CLIP_SECONDS) {
       return NextResponse.json(
-        { error: "Durasi video setelah crop maksimal 15 menit (900 detik)." },
+        { error: "Durasi video setelah crop maksimal 20 menit (1200 detik)." },
         { status: 400 }
       );
     }
@@ -75,7 +75,7 @@ export async function PUT(
     Number(video.duration_seconds) > MAX_CLIP_SECONDS
   ) {
     return NextResponse.json(
-      { error: "Video lebih dari 15 menit wajib di-crop terlebih dahulu (maksimal 15 menit)." },
+      { error: "Video lebih dari 20 menit wajib di-crop terlebih dahulu (maksimal 20 menit)." },
       { status: 400 }
     );
   }

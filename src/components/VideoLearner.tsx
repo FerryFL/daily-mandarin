@@ -637,7 +637,7 @@ export function VideoLearner({
   );
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-64 md:pb-48 lg:pb-8 space-y-5">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-48 lg:pb-8 space-y-5">
       {/* Top Breadcrumb & Video Meta */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
@@ -907,8 +907,8 @@ export function VideoLearner({
         </div>
       </div>
 
-      {/* Mobile Sticky Bottom Music-Player Dock (sits cleanly above mobile bottom navbar) */}
-      <div className="lg:hidden fixed bottom-[76px] md:bottom-0 inset-x-0 z-30">
+      {/* Mobile Sticky Bottom Music-Player Dock */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30">
         {renderMusicPlayerDeck(true)}
       </div>
 

@@ -8,7 +8,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Download,
   FileUp,
+  Loader2,
+  Mic,
   Plus,
   RefreshCw,
   Save,
@@ -182,6 +185,7 @@ export function AdminVideoEditor({
 
   const [srtInput, setSrtInput] = useState("");
   const [showManualSrtPaste, setShowManualSrtPaste] = useState(false);
+  const [showWhisperSettings, setShowWhisperSettings] = useState(true);
   const [showSectionEditor, setShowSectionEditor] = useState(false);
   const [showCaptionEditor, setShowCaptionEditor] = useState(false);
   const [hanziFileName, setHanziFileName] = useState<string | null>(null);
@@ -190,6 +194,32 @@ export function AdminVideoEditor({
   const [expandedCaptionId, setExpandedCaptionId] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [fetchingYtCaptions, setFetchingYtCaptions] = useState(false);
+  const [whisperModel, setWhisperModel] = useState<
+    "base" | "small" | "medium" | "large-v3-turbo"
+  >("large-v3-turbo");
+  const [translationMode, setTranslationMode] = useState<
+    "gemini" | "google" | "none"
+  >("none");
+  const [cardTranslateProvider, setCardTranslateProvider] = useState<
+    "gemini" | "google"
+  >("gemini");
+  const [disableVad, setDisableVad] = useState(true);
+  const [contextHint, setContextHint] = useState("");
+  const [geminiUsage, setGeminiUsage] = useState<{
+    model: string;
+    promptTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    correctedCount: number;
+  } | null>(null);
+  const [translatingId, setTranslatingId] = useState(false);
+  const [generatingWhisperSrt, setGeneratingWhisperSrt] = useState(false);
+  const [whisperProgress, setWhisperProgress] = useState<{
+    stage: string;
+    percent: number | null;
+    message: string;
+  } | null>(null);
+  const [generatedSrt, setGeneratedSrt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const setStatusMsg = (
@@ -369,6 +399,28 @@ export function AdminVideoEditor({
     e.target.value = "";
   };
 
+  const handleClearHanzi = () => {
+    setHanziFileName(null);
+    setIdFileName(null);
+    setGeneratedSrt(null);
+    setGeminiUsage(null);
+    setSrtInput("");
+    setCaptions([]);
+    setSections([
+      {
+        tempId: "sec-1",
+        title: "Section 1",
+        start_time: 0,
+        end_time: 30,
+      },
+    ]);
+    setSectionFilter("all");
+    setStatusMsg({
+      type: "success",
+      text: "Semua subtitle Mandarin & terjemahan dihapus.",
+    });
+  };
+
   const handleClearTranslations = () => {
     setIdFileName(null);
     setCaptions((prev) =>
@@ -438,6 +490,366 @@ export function AdminVideoEditor({
       });
     } finally {
       setFetchingYtCaptions(false);
+    }
+  };
+
+  const formatSrtTime = (seconds: number): string => {
+    const totalMs = Math.max(0, Math.round(seconds * 1000));
+    const hrs = Math.floor(totalMs / 3_600_000);
+    const mins = Math.floor((totalMs % 3_600_000) / 60_000);
+    const secs = Math.floor((totalMs % 60_000) / 1000);
+    const ms = totalMs % 1000;
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(
+      2,
+      "0"
+    )}:${String(secs).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
+  };
+
+  const buildSrtFromCurrentCaptions = (): string => {
+    const valid = captions.filter((c) => c.hanzi.trim().length > 0);
+    if (valid.length === 0) return generatedSrt ?? "";
+    return (
+      valid
+        .map(
+          (c, idx) =>
+            `${idx + 1}\n${formatSrtTime(c.start_time)} --> ${formatSrtTime(
+              c.end_time
+            )}\n${c.hanzi.trim()}`
+        )
+        .join("\n\n") + "\n"
+    );
+  };
+
+  const handleDownloadSrt = () => {
+    const content = buildSrtFromCurrentCaptions();
+    if (!content.trim()) {
+      setStatusMsg({
+        type: "error",
+        text: "Belum ada subtitle Mandarin untuk di-download.",
+      });
+      return;
+    }
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const baseName = slug.trim() || youtubeIdPreview || "mandarin-subtitle";
+    a.href = url;
+    a.download = `${baseName}-zh.srt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`File ${baseName}-zh.srt berhasil di-download!`);
+  };
+
+  const handleAutoTranslateIndonesian = async () => {
+    if (captions.length === 0) {
+      setStatusMsg({
+        type: "error",
+        text: "Import atau generate subtitle Mandarin terlebih dahulu.",
+      });
+      return;
+    }
+    setTranslatingId(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/admin/translate-captions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lines: captions.map((c) => c.hanzi),
+          title,
+          context: contextHint,
+          provider: cardTranslateProvider,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStatusMsg({
+          type: "error",
+          text: json?.error || "Gagal menerjemahkan ke Bahasa Indonesia.",
+        });
+        return;
+      }
+
+      const translations: string[] = Array.isArray(json.translations)
+        ? json.translations
+        : [];
+      const correctedHanzi: string[] | null = Array.isArray(json.correctedHanzi)
+        ? json.correctedHanzi
+        : null;
+
+      const updatedCaptions = captions.map((c, idx) => {
+        const nextHanzi = correctedHanzi?.[idx]?.trim() || c.hanzi;
+        const hanziChanged = nextHanzi !== c.hanzi;
+        const annotated = hanziChanged ? segmentAndAnnotate(nextHanzi) : null;
+        return {
+          ...c,
+          hanzi: nextHanzi,
+          pinyin: annotated ? annotated.pinyin : c.pinyin,
+          tokens: annotated ? annotated.tokens : c.tokens,
+          meaning_id: translations[idx]?.trim() || c.meaning_id,
+        };
+      });
+
+      setCaptions(updatedCaptions);
+      if (correctedHanzi && json.correctedCount > 0) {
+        setHskLevel(estimateVideoHskLevel(updatedCaptions));
+      }
+      const isGemini = json.provider === "gemini";
+      if (isGemini && json.usage) {
+        setGeminiUsage({
+          model: String(json.model ?? "gemini-flash-lite-latest"),
+          promptTokens: Number(json.usage.promptTokens) || 0,
+          outputTokens: Number(json.usage.outputTokens) || 0,
+          totalTokens: Number(json.usage.totalTokens) || 0,
+          correctedCount: Number(json.correctedCount) || 0,
+        });
+      }
+      setIdFileName(
+        isGemini
+          ? `gemini-${json.model ?? "flash"}-id.srt`
+          : "google-translate-id.srt"
+      );
+      setStatusMsg({
+        type: "success",
+        text: isGemini
+          ? `Gemini (${json.model}) selesai! ${json.correctedCount ?? 0} typo Hanzi diperbaiki · ${Number(
+              json.usage?.totalTokens ?? 0
+            ).toLocaleString("id-ID")} token terpakai.`
+          : `Berhasil menerjemahkan ${json.translatedCount ?? translations.length} kalimat (Google Translate). Tambahkan GEMINI_API_KEY di .env untuk mode AI Proofread + Konteks.`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal menerjemahkan ke Bahasa Indonesia.",
+      });
+    } finally {
+      setTranslatingId(false);
+    }
+  };
+
+  const handleDownloadIdSrt = () => {
+    const valid = captions.filter(
+      (c) => c.meaning_id && c.meaning_id.trim().length > 0 && c.meaning_id.trim() !== "-"
+    );
+    if (valid.length === 0) {
+      setStatusMsg({
+        type: "error",
+        text: "Belum ada terjemahan Bahasa Indonesia untuk di-download.",
+      });
+      return;
+    }
+    const content =
+      valid
+        .map(
+          (c, idx) =>
+            `${idx + 1}\n${formatSrtTime(c.start_time)} --> ${formatSrtTime(
+              c.end_time
+            )}\n${c.meaning_id.trim()}`
+        )
+        .join("\n\n") + "\n";
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const baseName = slug.trim() || youtubeIdPreview || "mandarin-subtitle";
+    a.href = url;
+    a.download = `${baseName}-id.srt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`File ${baseName}-id.srt berhasil di-download!`);
+  };
+
+  const handleGenerateWhisperSrt = async () => {
+    if (!youtubeIdPreview) {
+      setStatusMsg({
+        type: "error",
+        text: "Masukkan link YouTube yang valid terlebih dahulu.",
+      });
+      return;
+    }
+    setGeneratingWhisperSrt(true);
+    setWhisperProgress({
+      stage: "download_audio",
+      percent: 0,
+      message: "Memulai proses lokal...",
+    });
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/admin/transcribe-youtube", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          youtubeId: youtubeIdPreview,
+          model: whisperModel,
+          translationMode,
+          translateId: translationMode !== "none",
+          disableVad,
+          title,
+          context: contextHint,
+          clipStart,
+          clipEnd,
+        }),
+      });
+
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!res.ok || contentType.includes("application/json")) {
+        const json = await res.json().catch(() => ({}));
+        setStatusMsg({
+          type: "error",
+          text: json?.error || "Gagal generate SRT lokal dengan Whisper.",
+        });
+        return;
+      }
+
+      if (!res.body) {
+        setStatusMsg({
+          type: "error",
+          text: "Stream progress tidak tersedia dari server.",
+        });
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let finalData: {
+        title?: string;
+        model?: string;
+        elapsedSeconds?: number;
+        srt?: string;
+        sections?: EditableSection[];
+        captions?: EditableCaption[];
+      } | null = null;
+      let streamError: string | null = null;
+
+      const processLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        try {
+          const ev = JSON.parse(trimmed);
+          if (ev.type === "progress") {
+            setWhisperProgress({
+              stage: String(ev.stage ?? "working"),
+              percent: typeof ev.percent === "number" ? ev.percent : null,
+              message: String(ev.message ?? "Memproses..."),
+            });
+          } else if (ev.type === "done") {
+            finalData = ev.data ?? null;
+          } else if (ev.type === "error") {
+            streamError = String(ev.error ?? "Transkripsi lokal gagal.");
+          }
+        } catch {
+          // ignore non-JSON chunks
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nlIdx: number;
+        while ((nlIdx = buffer.indexOf("\n")) !== -1) {
+          const line = buffer.slice(0, nlIdx);
+          buffer = buffer.slice(nlIdx + 1);
+          processLine(line);
+        }
+      }
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+
+      if (streamError) {
+        setStatusMsg({ type: "error", text: streamError });
+        return;
+      }
+
+      if (!finalData) {
+        setStatusMsg({
+          type: "error",
+          text: "Proses selesai tanpa hasil transkripsi.",
+        });
+        return;
+      }
+
+      const result = finalData as {
+        title?: string;
+        model?: string;
+        elapsedSeconds?: number;
+        srt?: string;
+        translationProvider?: "gemini" | "google" | null;
+        geminiModel?: string | null;
+        correctedCount?: number;
+        geminiUsage?: {
+          promptTokens: number;
+          outputTokens: number;
+          totalTokens: number;
+        } | null;
+        sections?: EditableSection[];
+        captions?: EditableCaption[];
+      };
+
+      const nextSections: EditableSection[] = result.sections ?? [];
+      const nextCaptions: EditableCaption[] = result.captions ?? [];
+
+      setSections(nextSections);
+      setCaptions(nextCaptions);
+      setSectionFilter("all");
+      setGeneratedSrt(result.srt ?? null);
+      if (result.srt) setSrtInput(result.srt);
+      setHanziFileName(`whisper-${result.model ?? whisperModel}.srt`);
+      const hasTranslated = nextCaptions.some(
+        (c) => c.meaning_id && c.meaning_id.trim().length > 0
+      );
+      if (hasTranslated) {
+        setIdFileName(
+          result.translationProvider === "gemini"
+            ? `gemini-${result.geminiModel ?? "flash"}-id.srt`
+            : "google-translate-id.srt"
+        );
+      }
+      if (result.translationProvider === "gemini" && result.geminiUsage) {
+        setGeminiUsage({
+          model: result.geminiModel ?? "gemini-flash-lite-latest",
+          promptTokens: result.geminiUsage.promptTokens,
+          outputTokens: result.geminiUsage.outputTokens,
+          totalTokens: result.geminiUsage.totalTokens,
+          correctedCount: result.correctedCount ?? 0,
+        });
+      }
+
+      if (nextCaptions.length > 0) {
+        const recHsk = estimateVideoHskLevel(nextCaptions);
+        setHskLevel(recHsk);
+        if (!durationSeconds) {
+          const lastEnd = nextCaptions[nextCaptions.length - 1].end_time;
+          setDurationSeconds(String(Math.ceil(lastEnd)));
+        }
+      }
+      if (!title.trim() && result.title) {
+        handleTitleChange(String(result.title));
+      }
+
+      setStatusMsg({
+        type: "success",
+        text: `SRT Mandarin berhasil di-generate (${nextCaptions.length} kalimat, ${nextSections.length} section, model ${result.model}, ${result.elapsedSeconds}s)! Kamu juga bisa klik Download .SRT.`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal generate SRT lokal dengan Whisper.",
+      });
+    } finally {
+      setGeneratingWhisperSrt(false);
+      setWhisperProgress(null);
     }
   };
 
@@ -591,7 +1003,7 @@ export function AdminVideoEditor({
     ) {
       setStatusMsg({
         type: "error",
-        text: "Durasi video melebihi 15 menit! Gunakan fitur Crop Video di bawah untuk memotong durasi maksimal 15 menit (900 detik).",
+        text: "Durasi video melebihi 20 menit! Gunakan fitur Crop Video di bawah untuk memotong durasi maksimal 20 menit (1200 detik).",
       });
       return;
     }
@@ -935,7 +1347,7 @@ export function AdminVideoEditor({
         </div>
       </section>
 
-      {/* 2. Custom Video Cropper (Max 15 Minutes) */}
+      {/* 2. Custom Video Cropper (Max 20 Minutes) */}
       <section className={cardClass}>
         <div className="flex items-center gap-2.5 border-b-2 border-amber-100 dark:border-[#343B54] pb-3">
           <span className="w-7 h-7 shrink-0 rounded-xl bg-amber-400 text-stone-950 text-xs font-extrabold flex items-center justify-center">
@@ -943,10 +1355,10 @@ export function AdminVideoEditor({
           </span>
           <div>
             <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-              Crop / Potong Video (Maksimal 15 Menit)
+              Crop / Potong Video (Maksimal 20 Menit)
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Video &gt; 15 menit wajib di-crop terlebih dahulu sebelum disimpan.
+              Video &gt; 20 menit wajib di-crop terlebih dahulu sebelum disimpan.
             </p>
           </div>
         </div>
@@ -974,19 +1386,19 @@ export function AdminVideoEditor({
         />
       </section>
 
-      {/* 3. Import Subtitle (.SRT) with Clear Status Cards */}
+      {/* 3. Subtitle & Translation (.SRT) */}
       <section className={cardClass}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-stone-200 dark:border-[#343B54] pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b-2 border-stone-200 dark:border-[#343B54] pb-3">
           <div className="flex items-center gap-2.5">
             <span className="w-7 h-7 shrink-0 rounded-xl bg-[#FF5A5F] text-white text-xs font-extrabold flex items-center justify-center">
               2
             </span>
             <div>
               <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-                Import Subtitle (.SRT)
+                Subtitle &amp; Terjemahan (.SRT)
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400">
-                Upload file .SRT Hanzi lalu .SRT Indonesia — Pinyin, HSK 1–6, dan pembagian Section langsung diproses otomatis!
+                Generate otomatis dari YouTube atau upload .SRT — Pinyin, HSK, &amp; Section langsung terisi.
               </p>
             </div>
           </div>
@@ -994,51 +1406,245 @@ export function AdminVideoEditor({
           <button
             type="button"
             onClick={() => setShowManualSrtPaste((v) => !v)}
-            className="text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-[#FF5A5F] cursor-pointer self-start sm:self-auto"
+            className="text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-[#FF5A5F] cursor-pointer self-start sm:self-auto whitespace-nowrap"
           >
-            {showManualSrtPaste ? "Tutup Paste Manual" : "Atau tempel teks SRT manual"}
+            {showManualSrtPaste ? "Tutup Paste Manual" : "Paste manual / CC YouTube"}
           </button>
         </div>
 
-        {/* 2 Clear Subtitle Status Cards (Hanzi + Indonesia) */}
+        {/* Compact Auto-Generate Bar (YouTube only) */}
+        {sourceType === "youtube" && (
+          <div className="p-3.5 sm:p-4 rounded-2xl border-2 border-amber-200/80 dark:border-[#3A415A] bg-amber-50/40 dark:bg-[#1D2130] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="w-6 h-6 shrink-0 rounded-lg bg-amber-400 text-stone-950 flex items-center justify-center">
+                  <Mic className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-xs font-extrabold text-stone-900 dark:text-stone-100">
+                  Auto-Generate dari YouTube
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200/80 dark:bg-[#262B3D] text-stone-600 dark:text-stone-300">
+                  {whisperModel} ·{" "}
+                  {translationMode === "gemini"
+                    ? "Gemini AI"
+                    : translationMode === "google"
+                    ? "Google"
+                    : "Hanzi saja"}
+                  {disableVad ? " · Tanpa VAD" : ""}
+                </span>
+                {(clipStart > 0 || clipEnd !== null) && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-mono">
+                    Crop {Math.floor(clipStart)}s–
+                    {clipEnd !== null ? `${Math.floor(clipEnd)}s` : "akhir"}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowWhisperSettings((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-stone-200 dark:border-[#3A415A] bg-white dark:bg-[#262B3D] text-[11px] font-bold text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                {showWhisperSettings ? "Tutup Opsi" : "Opsi"}
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                value={contextHint}
+                onChange={(e) => setContextHint(e.target.value)}
+                disabled={generatingWhisperSrt || translatingId}
+                placeholder="Konteks / nama tokoh opsional (misal: Upin, Ipin, Mei Mei, Opah)"
+                className={`${compactInputClass} flex-1 py-2`}
+              />
+              <button
+                type="button"
+                disabled={!youtubeIdPreview || generatingWhisperSrt}
+                onClick={handleGenerateWhisperSrt}
+                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-amber-400 text-stone-950 border-b-4 border-amber-600 text-xs font-extrabold hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {generatingWhisperSrt ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Memproses...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    Generate SRT
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showWhisperSettings && (
+              <div className="pt-2 border-t border-amber-200/70 dark:border-[#343B54] flex flex-wrap items-center gap-2">
+                <select
+                  value={whisperModel}
+                  onChange={(e) =>
+                    setWhisperModel(
+                      e.target.value as "base" | "small" | "medium" | "large-v3-turbo"
+                    )
+                  }
+                  disabled={generatingWhisperSrt}
+                  aria-label="Pilih model Whisper"
+                  className={`${compactInputClass} font-bold`}
+                >
+                  <option value="large-v3-turbo">Whisper: Large-v3-Turbo (Terbaik)</option>
+                  <option value="medium">Whisper: Medium</option>
+                  <option value="small">Whisper: Small (Ringan)</option>
+                  <option value="base">Whisper: Base (Cepat)</option>
+                </select>
+
+                <select
+                  value={translationMode}
+                  onChange={(e) =>
+                    setTranslationMode(
+                      e.target.value as "gemini" | "google" | "none"
+                    )
+                  }
+                  disabled={generatingWhisperSrt}
+                  aria-label="Mode terjemahan otomatis"
+                  className={`${compactInputClass} font-bold`}
+                >
+                  <option value="gemini">Terjemah: Gemini AI (Proofread + ID)</option>
+                  <option value="google">Terjemah: Google Translate</option>
+                  <option value="none">Tanpa Terjemah (Hanzi .SRT saja)</option>
+                </select>
+
+                <label
+                  title="Centang jika video punya musik latar keras atau suara kartun pelan sehingga dialognya sering terlewat"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-amber-200/70 dark:border-[#343B54] text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer select-none whitespace-nowrap"
+                >
+                  <input
+                    type="checkbox"
+                    checked={disableVad}
+                    onChange={(e) => setDisableVad(e.target.checked)}
+                    disabled={generatingWhisperSrt}
+                    className="w-3.5 h-3.5 rounded accent-[#FF5A5F]"
+                  />
+                  Musik Keras (Tanpa VAD)
+                </label>
+              </div>
+            )}
+
+            {geminiUsage && !generatingWhisperSrt && (
+              <div className="px-3 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-emerald-900 dark:text-emerald-200">
+                  ✨ Gemini ({geminiUsage.model}):{" "}
+                  <strong className="font-mono">
+                    {geminiUsage.totalTokens.toLocaleString("id-ID")} token
+                  </strong>{" "}
+                  <span className="opacity-75 font-mono">
+                    ({geminiUsage.promptTokens.toLocaleString("id-ID")} in ·{" "}
+                    {geminiUsage.outputTokens.toLocaleString("id-ID")} out)
+                  </span>{" "}
+                  · {geminiUsage.correctedCount} typo diperbaiki
+                </span>
+                <a
+                  href="https://aistudio.google.com/usage"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline whitespace-nowrap"
+                >
+                  Cek Kuota ↗
+                </a>
+              </div>
+            )}
+
+            {generatingWhisperSrt && (
+              <div className="p-3 rounded-xl bg-white/80 dark:bg-[#262B3D] border border-amber-200 dark:border-[#3A415A] space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-stone-950">
+                      {whisperProgress?.stage === "download_audio"
+                        ? translationMode !== "none"
+                          ? "1/5 Download Audio"
+                          : "1/4 Download Audio"
+                        : whisperProgress?.stage === "prepare_audio"
+                        ? translationMode !== "none"
+                          ? "2/5 Siapkan Audio"
+                          : "2/4 Siapkan Audio"
+                        : whisperProgress?.stage === "load_model"
+                        ? translationMode !== "none"
+                          ? "3/5 Model Whisper"
+                          : "3/4 Model Whisper"
+                        : whisperProgress?.stage === "transcribe"
+                        ? translationMode !== "none"
+                          ? "4/5 Transkripsi"
+                          : "4/4 Transkripsi"
+                        : whisperProgress?.stage === "translate_id"
+                        ? "5/5 Terjemahan ID"
+                        : "Memproses"}
+                    </span>
+                    <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
+                      {whisperProgress?.message ??
+                        "Sedang memproses di PC lokal..."}
+                    </span>
+                  </div>
+                  {whisperProgress?.percent != null && (
+                    <span className="shrink-0 font-mono font-extrabold text-[#FF5A5F]">
+                      {Math.round(whisperProgress.percent)}%
+                    </span>
+                  )}
+                </div>
+
+                <div className="w-full h-2 rounded-full bg-stone-200 dark:bg-[#1D2130] overflow-hidden">
+                  {whisperProgress?.percent != null ? (
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] transition-all duration-300"
+                      style={{
+                        width: `${Math.max(4, Math.min(100, whisperProgress.percent))}%`,
+                      }}
+                    />
+                  ) : (
+                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] animate-pulse" />
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2 Clean Subtitle Status Cards (Single place for Upload & Download) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Card A: SRT Chinese (Hanzi) */}
           <div
-            className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-4 transition-colors ${
+            className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3.5 transition-colors ${
               hasHanziImported
                 ? "bg-rose-50/40 dark:bg-rose-950/20 border-[#FF5A5F]/60"
                 : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54]"
             }`}
           >
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
-                  1. Subtitle Mandarin (Hanzi)
+                  1. Mandarin (Hanzi)
                 </span>
                 {hasHanziImported ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white whitespace-nowrap">
                     <CheckCircle2 className="w-3 h-3" />
-                    Sudah Di-import
+                    Siap
                   </span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400 whitespace-nowrap">
                     Belum Ada
                   </span>
                 )}
               </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
+              <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
                 {hasHanziImported
-                  ? `${captions.length} kalimat terdeteksi · ${sections.length} section · Rekomendasi HSK ${hskLevel}${
-                      hanziFileName ? ` (${hanziFileName})` : ""
-                    }`
-                  : "Upload file Chinese (Simplified).srt — otomatis isi Pinyin, HSK, & bagi Section."}
+                  ? `${captions.length} kalimat · ${sections.length} section · HSK ${hskLevel}`
+                  : "Upload file .SRT Hanzi atau klik Generate di atas."}
               </p>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <label className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-xs font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer transition-all">
-                <FileUp className="w-4 h-4" />
-                {hasHanziImported ? "Import Ulang .SRT Hanzi" : "Upload .SRT Hanzi"}
+            <div className="flex items-center gap-2">
+              <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-xs font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer transition-all whitespace-nowrap">
+                <FileUp className="w-3.5 h-3.5 shrink-0" />
+                {hasHanziImported ? "Ganti .SRT" : "Upload .SRT"}
                 <input
                   type="file"
                   accept=".srt,.txt"
@@ -1047,84 +1653,161 @@ export function AdminVideoEditor({
                 />
               </label>
               {hasHanziImported && (
-                <button
-                  type="button"
-                  onClick={handleRefreshAllHsk}
-                  title="Refresh ulang Pinyin & HSK semua kata"
-                  className="p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDownloadSrt}
+                    title="Download file .SRT Hanzi"
+                    className="shrink-0 p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearHanzi}
+                    title="Hapus semua subtitle Mandarin & terjemahan"
+                    className="shrink-0 p-2.5 rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] hover:bg-rose-100 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
               )}
             </div>
           </div>
 
           {/* Card B: SRT Indonesian Translation */}
           <div
-            className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-4 transition-colors ${
+            className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3.5 transition-colors ${
               hasIdImported
                 ? "bg-rose-50/40 dark:bg-rose-950/20 border-[#FF5A5F]/60"
                 : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54]"
             }`}
           >
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
                   2. Terjemahan Indonesia
                 </span>
                 {hasIdImported ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white whitespace-nowrap">
                     <CheckCircle2 className="w-3 h-3" />
-                    Sudah Di-import
+                    Siap
                   </span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400 whitespace-nowrap">
                     Belum Ada
                   </span>
                 )}
               </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
+              <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
                 {hasIdImported
-                  ? `${translatedCount} / ${captions.length} kalimat sudah punya terjemahan Indonesia${
-                      idFileName ? ` (${idFileName})` : ""
+                  ? `${translatedCount} / ${captions.length} kalimat terisi${
+                      idFileName ? ` · ${idFileName}` : ""
                     }`
                   : hasHanziImported
-                  ? "Upload Indonesian.srt untuk mencocokkan terjemahan kalimat secara otomatis."
-                  : "Upload .SRT Hanzi terlebih dahulu sebelum meng-upload terjemahan Indonesia."}
+                  ? "Terjemahkan otomatis via AI atau upload .SRT Indonesia."
+                  : "Isi Subtitle Mandarin terlebih dahulu."}
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <label
-                className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-extrabold transition-all ${
-                  hasHanziImported
-                    ? "bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer"
-                    : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
-                }`}
-              >
-                <FileUp className="w-4 h-4" />
-                {hasIdImported
-                  ? "Import Ulang .SRT Indonesia"
-                  : "Upload .SRT Indonesia"}
-                <input
-                  type="file"
-                  accept=".srt,.txt"
-                  disabled={!hasHanziImported}
-                  onChange={handleIndonesianSrtUpload}
-                  className="hidden"
-                />
-              </label>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-stone-500 dark:text-stone-400">
+                  Engine terjemahan otomatis:
+                </span>
+                <div className="inline-flex items-center p-0.5 rounded-xl bg-stone-200/80 dark:bg-[#161925] border border-stone-300/60 dark:border-[#343B54]">
+                  <button
+                    type="button"
+                    disabled={!hasHanziImported || translatingId}
+                    onClick={() => setCardTranslateProvider("gemini")}
+                    className={`px-2.5 py-0.5 rounded-lg font-extrabold transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                      cardTranslateProvider === "gemini"
+                        ? "bg-amber-400 text-stone-950 shadow-xs"
+                        : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200"
+                    }`}
+                  >
+                    Gemini AI
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!hasHanziImported || translatingId}
+                    onClick={() => setCardTranslateProvider("google")}
+                    className={`px-2.5 py-0.5 rounded-lg font-extrabold transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                      cardTranslateProvider === "google"
+                        ? "bg-amber-400 text-stone-950 shadow-xs"
+                        : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200"
+                    }`}
+                  >
+                    Google Translate
+                  </button>
+                </div>
+              </div>
 
-              {hasIdImported && (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleClearTranslations}
-                  title="Hapus semua terjemahan"
-                  className="p-2.5 rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] hover:bg-rose-100 cursor-pointer"
+                  disabled={!hasHanziImported || translatingId}
+                  onClick={handleAutoTranslateIndonesian}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                    hasHanziImported
+                      ? "bg-amber-400 text-stone-950 border-b-4 border-amber-600 hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 cursor-pointer disabled:opacity-60"
+                      : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
+                  }`}
                 >
-                  <Trash2 className="w-4 h-4" />
+                  {translatingId ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      Menerjemah...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      {cardTranslateProvider === "gemini"
+                        ? "Terjemah (Gemini)"
+                        : "Terjemah (Google Translate)"}
+                    </>
+                  )}
                 </button>
-              )}
+
+                <label
+                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                    hasHanziImported
+                      ? "bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer"
+                      : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
+                  }`}
+                >
+                  <FileUp className="w-3.5 h-3.5 shrink-0" />
+                  {hasIdImported ? "Ganti .SRT" : "Upload .SRT"}
+                  <input
+                    type="file"
+                    accept=".srt,.txt"
+                    disabled={!hasHanziImported}
+                    onChange={handleIndonesianSrtUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                {hasIdImported && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleDownloadIdSrt}
+                      title="Download file .SRT Indonesia"
+                      className="shrink-0 p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearTranslations}
+                      title="Hapus semua terjemahan"
+                      className="shrink-0 p-2.5 rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] hover:bg-rose-100 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>

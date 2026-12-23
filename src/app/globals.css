@@ -77,3 +77,48 @@
 .animate-dm-ring {
   animation: dm-ring-burst 0.9s ease-out forwards;
 }
+
+@keyframes dm-mascot-bounce {
+  0%, 100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  30% {
+    transform: translateY(-10px) scale(0.97, 1.04);
+  }
+  55% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+  75% {
+    transform: translateY(-4px) scale(0.99, 1.01);
+  }
+}
+
+@keyframes dm-mascot-float {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.5deg);
+  }
+}
+
+@keyframes dm-mascot-sad {
+  0%, 100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(2px) rotate(1.5deg);
+  }
+}
+
+.animate-dm-mascot-bounce {
+  animation: dm-mascot-bounce 1.35s ease-in-out infinite;
+}
+
+.animate-dm-mascot-float {
+  animation: dm-mascot-float 2.6s ease-in-out infinite;
+}
+
+.animate-dm-mascot-sad {
+  animation: dm-mascot-sad 2.2s ease-in-out infinite;
+}

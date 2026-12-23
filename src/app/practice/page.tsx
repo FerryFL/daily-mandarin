@@ -26,6 +26,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useGamification } from "@/components/GamificationProvider";
 import { useToast } from "@/components/ToastProvider";
 import { CelebrationSplash } from "@/components/CelebrationSplash";
+import { MandarinMascot } from "@/components/MandarinMascot";
 import { HskBadge } from "@/components/HskBadge";
 import {
   FILL_BLANK_STAGES,
@@ -38,6 +39,7 @@ import {
   speakMandarin,
   stopMandarinAudio,
 } from "@/lib/mandarin/tts";
+import { playCorrectSfx, playWrongSfx } from "@/lib/mandarin/sfx";
 import type { HskLevel } from "@/types/mandarin";
 
 const HSK_LEVELS: HskLevel[] = [1, 2, 3, 4, 5, 6];
@@ -324,10 +326,15 @@ export default function PracticePage() {
     if (isCorrect) {
       setCheckedState("correct");
       setScore((prev) => prev + 1);
-      speak(currentQuestion.fullSentence);
+      playCorrectSfx();
+      const sentence = currentQuestion.fullSentence;
+      window.setTimeout(() => {
+        speakMandarin(sentence, 0.95);
+      }, 420);
     } else {
       setCheckedState("wrong");
       setHearts((prev) => Math.max(0, prev - 1));
+      playWrongSfx();
     }
   }, [currentQuestion, selectedOption, checkedState]);
 
@@ -407,20 +414,21 @@ export default function PracticePage() {
             }`}
           >
             {result.passed ? (
-              <div className="space-y-4">
-                {/* Floating Trophy + Staggered Stars */}
-                <div className="relative inline-flex items-center justify-center">
+              <div className="space-y-3">
+                {/* Celebrating Mascot + Staggered Stars */}
+                <div className="relative flex flex-col items-center justify-center">
                   <span
                     aria-hidden="true"
-                    className="animate-dm-ring absolute w-28 h-28 rounded-full border-4 border-amber-400/50 pointer-events-none"
+                    className="animate-dm-ring absolute w-32 h-32 rounded-full border-4 border-amber-400/50 pointer-events-none"
                   />
-                  <div className="flex items-end justify-center gap-2">
+                  <MandarinMascot mood="celebrate" size={112} />
+                  <div className="flex items-end justify-center gap-1.5 -mt-1">
                     {[1, 2, 3].map((n) => (
                       <Star
                         key={n}
                         style={{ animationDelay: `${n * 140}ms` }}
                         className={`transition-all ${
-                          n === 2 ? "w-14 h-14 -translate-y-2" : "w-11 h-11"
+                          n === 2 ? "w-10 h-10 -translate-y-1.5" : "w-8 h-8"
                         } ${
                           n <= result.stars
                             ? "animate-dm-pop text-amber-400 fill-amber-400 drop-shadow-[0_4px_10px_rgba(251,191,36,0.45)]"
@@ -448,10 +456,8 @@ export default function PracticePage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-[#FF5A5F] flex items-center justify-center border-2 border-rose-200 dark:border-rose-800/70">
-                  <Heart className="w-8 h-8" />
-                </div>
+              <div className="space-y-2.5">
+                <MandarinMascot mood="sad" size={112} />
                 <div>
                   <h1 className="text-2xl font-black text-stone-900 dark:text-white">
                     {result.outOfHearts ? "Nyawa Habis!" : "Dikit Lagi!"}
@@ -574,7 +580,7 @@ export default function PracticePage() {
       100;
 
     return (
-      <div className="max-w-2xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+      <div className="max-w-2xl mx-auto px-4 pt-5 pb-44 sm:pt-7 sm:pb-40 space-y-5">
         {/* Top Session Bar: Close, Progress Bar, Hearts, Pinyin Toggle */}
         <div className="flex items-center gap-3">
           <button
@@ -780,75 +786,81 @@ export default function PracticePage() {
           })}
         </div>
 
-        {/* Bottom Check / Feedback Bar */}
-        {checkedState === "idle" ? (
-          <button
-            type="button"
-            disabled={!selectedOption}
-            onClick={handleCheck}
-            className={`w-full py-3.5 px-6 rounded-2xl text-sm font-extrabold transition-all ${
-              selectedOption
-                ? "bg-[#FF5A5F] hover:bg-rose-500 text-white border-b-4 border-rose-800 active:border-b-0 active:translate-y-0.5 cursor-pointer shadow-md"
-                : "bg-stone-200 dark:bg-[#262B3D] text-stone-400 dark:text-stone-500 cursor-not-allowed"
-            }`}
-          >
-            Periksa Jawaban
-          </button>
-        ) : (
-          <div
-            className={`rounded-3xl p-4 sm:p-5 border-2 space-y-3 ${
-              checkedState === "correct"
-                ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700"
-                : "bg-rose-50 dark:bg-rose-950/40 border-[#FF5A5F]"
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              {checkedState === "correct" ? (
-                <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <XCircle className="w-6 h-6 text-[#FF5A5F] shrink-0 mt-0.5" />
-              )}
-              <div className="space-y-1 flex-1">
-                <p
-                  className={`text-sm font-extrabold ${
+        {/* Fixed Bottom Action / Feedback Drawer (Duolingo-style — never requires scrolling!) */}
+        <div
+          className={`fixed bottom-[64px] md:bottom-0 left-0 right-0 z-30 border-t-2 transition-colors ${
+            checkedState === "correct"
+              ? "bg-emerald-50/98 dark:bg-[#192D26]/98 border-emerald-400 dark:border-emerald-700 shadow-[0_-8px_24px_rgba(16,185,129,0.16)]"
+              : checkedState === "wrong"
+              ? "bg-rose-50/98 dark:bg-[#311B22]/98 border-[#FF5A5F] shadow-[0_-8px_24px_rgba(255,90,95,0.18)]"
+              : "bg-[#F8F7F5]/95 dark:bg-[#1E2230]/95 border-stone-200 dark:border-[#343B54] backdrop-blur-md"
+          }`}
+        >
+          <div className="max-w-2xl mx-auto px-4 py-3 sm:py-3.5">
+            {checkedState === "idle" ? (
+              <button
+                type="button"
+                disabled={!selectedOption}
+                onClick={handleCheck}
+                className={`w-full py-3.5 px-6 rounded-2xl text-sm font-extrabold transition-all ${
+                  selectedOption
+                    ? "bg-[#FF5A5F] hover:bg-rose-500 text-white border-b-4 border-rose-800 active:border-b-0 active:translate-y-0.5 cursor-pointer shadow-md"
+                    : "bg-stone-200 dark:bg-[#262B3D] text-stone-400 dark:text-stone-500 cursor-not-allowed"
+                }`}
+              >
+                Periksa Jawaban
+              </button>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <MandarinMascot
+                    mood={checkedState === "correct" ? "celebrate" : "sad"}
+                    size={48}
+                    className="shrink-0"
+                  />
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <p
+                      className={`text-sm font-extrabold leading-tight ${
+                        checkedState === "correct"
+                          ? "text-emerald-800 dark:text-emerald-200"
+                          : "text-rose-800 dark:text-rose-200"
+                      }`}
+                    >
+                      {checkedState === "correct"
+                        ? "Benar! Mantap 🎉"
+                        : `Kurang tepat — Jawaban: ${currentQuestion.answer} (${currentQuestion.answerPinyin})`}
+                    </p>
+                    <p className="text-xs font-semibold text-stone-700 dark:text-stone-300 leading-snug line-clamp-2">
+                      {currentQuestion.explanation}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={savingResult}
+                  onClick={handleNext}
+                  className={`w-full sm:w-auto sm:min-w-[150px] shrink-0 py-3 px-6 rounded-2xl text-sm font-extrabold text-white border-b-4 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-2 ${
                     checkedState === "correct"
-                      ? "text-emerald-800 dark:text-emerald-200"
-                      : "text-rose-800 dark:text-rose-200"
+                      ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-700"
+                      : "bg-[#FF5A5F] hover:bg-rose-500 border-rose-800"
                   }`}
                 >
-                  {checkedState === "correct"
-                    ? "Benar! Mantap 🎉"
-                    : `Kurang tepat — Jawaban benar: ${currentQuestion.answer} (${currentQuestion.answerPinyin})`}
-                </p>
-                <p className="text-xs font-semibold text-stone-700 dark:text-stone-300 leading-relaxed">
-                  {currentQuestion.explanation}
-                </p>
+                  <span>
+                    {savingResult
+                      ? "Menyimpan..."
+                      : hearts <= 0
+                      ? "Lihat Hasil"
+                      : questionIdx + 1 >= activeStage.questions.length
+                      ? "Lihat Hasil"
+                      : "Lanjut"}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={savingResult}
-              onClick={handleNext}
-              className={`w-full py-3 px-5 rounded-2xl text-sm font-extrabold text-white border-b-4 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-2 ${
-                checkedState === "correct"
-                  ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-700"
-                  : "bg-[#FF5A5F] hover:bg-rose-500 border-rose-800"
-              }`}
-            >
-              <span>
-                {savingResult
-                  ? "Menyimpan..."
-                  : hearts <= 0
-                  ? "Lihat Hasil"
-                  : questionIdx + 1 >= activeStage.questions.length
-                  ? "Selesai & Lihat Hasil"
-                  : "Lanjut"}
-              </span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
     );
   }
@@ -862,18 +874,20 @@ export default function PracticePage() {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-6">
       {/* Header Banner */}
       <div className="bg-white dark:bg-[#262B3D] rounded-3xl border-2 border-stone-200 dark:border-[#343B54] p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#FF5A5F]">
-            <Gamepad2 className="w-4 h-4" />
-            <span>Fill-in-the-Blank · HSK 1–6</span>
+        <div className="flex items-center gap-4">
+          <MandarinMascot mood="happy" size={76} className="shrink-0" />
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#FF5A5F]">
+              <Gamepad2 className="w-4 h-4" />
+              <span>Latihan · HSK 1–6</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100">
+              Lengkapi Kalimat
+            </h1>
+            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+              Selesaikan tiap level bersama Xiao Bao untuk buka tahap berikutnya &amp; kumpulkan Gems!
+            </p>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100">
-            Latihan Lengkapi Kalimat
-          </h1>
-          <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
-            Selesaikan tiap level untuk membuka tahap berikutnya, jaga Streak 🔥,
-            dan kumpulkan Gems 💎!
-          </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
