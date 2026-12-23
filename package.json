@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
@@ -16,6 +16,7 @@
     "@types/pg": "^8.23.1",
     "better-auth": "^1.7.31",
     "lucide-react": "^0.511.0",
+    "msedge-tts": "^2.1.1",
     "next": "^15.3.2",
     "pg": "^8.23.1",
     "pinyin-pro": "^3.26.0",

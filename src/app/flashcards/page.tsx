@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
   Bookmark,
@@ -19,10 +19,12 @@ import {
   Volume2,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { useGamification } from "@/components/GamificationProvider";
 import { useToast } from "@/components/ToastProvider";
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
 import { formatTime } from "@/lib/mandarin/processor";
+import { speakMandarin } from "@/lib/mandarin/tts";
 import type {
   CharBreakdown,
   HskLevel,
@@ -60,7 +62,9 @@ function shuffleArray<T>(items: T[]): T[] {
 
 export default function FlashcardsPage() {
   const { user, loading: authLoading } = useAuth();
+  const { recordActivity } = useGamification();
   const toast = useToast();
+  const flashcardActivitySentRef = useRef(false);
 
   // Top-level deck source: Bookmarks vs HSK 1–6
   const [deckSource, setDeckSource] = useState<DeckSource>("bookmarks");
@@ -239,12 +243,7 @@ export default function FlashcardsPage() {
   const isFinished = queue.length > 0 && currentIndex >= queue.length;
 
   const speak = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    u.rate = 0.85;
-    window.speechSynthesis.speak(u);
+    speakMandarin(text, 0.9);
   };
 
   const handleSaveHskToBookmark = async (card: UnifiedCard) => {
@@ -275,6 +274,7 @@ export default function FlashcardsPage() {
           });
         }
         toast.success(`"${card.hanzi}" disimpan ke Bookmark!`);
+        recordActivity("bookmark", { hanzi: card.hanzi, source: "flashcard" });
       }
     } finally {
       setSavingBookmark(false);
@@ -332,6 +332,18 @@ export default function FlashcardsPage() {
     },
     [currentCard, submitting, toast]
   );
+
+  // Trigger streak & daily gem reward once user reviews 5 cards or finishes a deck
+  useEffect(() => {
+    if (!user || flashcardActivitySentRef.current) return;
+    if (sessionStats.reviewed >= 5 || (isFinished && sessionStats.reviewed > 0)) {
+      flashcardActivitySentRef.current = true;
+      recordActivity("flashcard", {
+        reviewed: sessionStats.reviewed,
+        deckSource,
+      });
+    }
+  }, [user, sessionStats.reviewed, isFinished, deckSource, recordActivity]);
 
   // Keyboard shortcuts
   useEffect(() => {

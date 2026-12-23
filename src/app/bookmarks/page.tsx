@@ -19,6 +19,7 @@ import { useToast } from "@/components/ToastProvider";
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
 import { formatTime } from "@/lib/mandarin/processor";
+import { speakMandarin } from "@/lib/mandarin/tts";
 import type {
   HskLevel,
   MandarinVideoBookmark,
@@ -104,12 +105,7 @@ export default function BookmarksPage() {
   };
 
   const speak = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    u.rate = 0.85;
-    window.speechSynthesis.speak(u);
+    speakMandarin(text, 0.9);
   };
 
   if (authLoading || loading) {

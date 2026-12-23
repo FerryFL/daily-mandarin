@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { requireAdminUser } from "@/lib/auth-server";
 import { dbQuery, getPool } from "@/lib/db";
+import { VIDEOS_CACHE_TAG } from "@/lib/videos";
 
 export async function GET(
   _req: NextRequest,
@@ -165,6 +167,9 @@ export async function PUT(
     }
 
     await client.query("COMMIT");
+    revalidateTag(VIDEOS_CACHE_TAG);
+    revalidatePath("/");
+    revalidatePath(`/watch/${videoId}`);
     return NextResponse.json({ ok: true });
   } catch (err) {
     await client.query("ROLLBACK");
@@ -191,6 +196,8 @@ export async function PATCH(
     [Boolean(body.is_published), id]
   );
 
+  revalidateTag(VIDEOS_CACHE_TAG);
+  revalidatePath("/");
   return NextResponse.json({ ok: true });
 }
 
@@ -205,5 +212,7 @@ export async function DELETE(
 
   const { id } = await params;
   await dbQuery(`delete from public.mandarin_videos where id = $1`, [id]);
+  revalidateTag(VIDEOS_CACHE_TAG);
+  revalidatePath("/");
   return NextResponse.json({ ok: true });
 }

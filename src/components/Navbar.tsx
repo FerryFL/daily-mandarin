@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bookmark,
   BookOpen,
+  Gamepad2,
   Home,
   Layers,
   LogIn,
@@ -13,45 +14,69 @@ import {
   Menu,
   Moon,
   ShieldCheck,
+  ShoppingBag,
   Sun,
   User,
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
+import { StreakMenu } from "@/components/StreakMenu";
 
 export function Navbar() {
   const pathname = usePathname();
   const { user, isAdmin, loading, signOut } = useAuth();
   const { theme, toggleTheme, t } = usePreferences();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
+  const mobileAccountRef = useRef<HTMLDivElement | null>(null);
 
-  // Close drawer automatically on route change
+  // Close drawer & mobile account popover automatically on route change
   useEffect(() => {
-    setMobileOpen(false);
+    setDrawerOpen(false);
+    setMobileAccountOpen(false);
   }, [pathname]);
 
-  // Prevent body scroll when mobile drawer is open
+  // Close mobile account popover on outside click
   useEffect(() => {
-    if (!mobileOpen) return;
+    if (!mobileAccountOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (
+        mobileAccountRef.current &&
+        !mobileAccountRef.current.contains(e.target as Node)
+      ) {
+        setMobileAccountOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [mobileAccountOpen]);
+
+  // Prevent body scroll when drawer is open
+  useEffect(() => {
+    if (!drawerOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [mobileOpen]);
+  }, [drawerOpen]);
 
-  const navLinkClass = (href: string) => {
-    const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-    return `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-sm font-bold transition-all ${
-      active
-        ? "bg-rose-50 dark:bg-rose-950/50 text-[#FF5A5F] border-2 border-rose-200 dark:border-rose-900/70 shadow-xs"
-        : "text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-[#262B3D] border-2 border-transparent"
-    }`;
-  };
+  // Close drawer on Escape key
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
-  const mobileLinkClass = (href: string) => {
-    const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const isRouteActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname.startsWith(href);
+
+  const drawerLinkClass = (href: string) => {
+    const active = isRouteActive(href);
     return `flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-extrabold transition-all ${
       active
         ? "bg-[#FF5A5F] text-white shadow-xs"
@@ -59,118 +84,145 @@ export function Navbar() {
     }`;
   };
 
+  const mobileDockItems = [
+    { href: "/", label: "Beranda", icon: Home },
+    { href: "/hsk", label: "HSK", icon: BookOpen },
+    { href: "/practice", label: "Latihan", icon: Gamepad2 },
+    { href: "/flashcards", label: "Flashcard", icon: Layers },
+    { href: "/bookmarks", label: "Simpan", icon: Bookmark },
+  ];
+
   return (
     <>
       <header className="sticky top-0 z-40 bg-[#F8F7F5]/90 dark:bg-[#1E2230]/92 backdrop-blur-md border-b-2 border-stone-200 dark:border-[#343B54]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-5">
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center font-extrabold text-xl hanzi-font shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all">
-                中
+          {/* Brand Logo */}
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center font-extrabold text-xl hanzi-font shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all">
+              中
+            </span>
+            <div className="leading-tight">
+              <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-base block">
+                Daily Mandarin
               </span>
-              <div className="leading-tight">
-                <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-base block">
-                  Daily Mandarin
-                </span>
-                <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 hidden sm:block">
-                  {t.tagline}
-                </span>
-              </div>
-            </Link>
-
-            {/* Desktop Nav */}
-            <nav className="hidden md:flex items-center gap-1.5">
-              <Link href="/hsk" className={navLinkClass("/hsk")}>
-                <BookOpen className="w-4 h-4 text-[#FF5A5F]" />
-                HSK 1–6
-              </Link>
-              <Link href="/bookmarks" className={navLinkClass("/bookmarks")}>
-                <Bookmark className="w-4 h-4 text-[#FF5A5F]" />
-                {t.navBookmarks}
-              </Link>
-              <Link href="/flashcards" className={navLinkClass("/flashcards")}>
-                <Layers className="w-4 h-4 text-[#FF5A5F]" />
-                Flashcard
-              </Link>
-              {isAdmin && (
-                <Link href="/admin" className={navLinkClass("/admin")}>
-                  <ShieldCheck className="w-4 h-4 text-stone-500 dark:text-stone-300" />
-                  {t.navAdmin}
-                </Link>
-              )}
-            </nav>
-          </div>
-
-          {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            {/* Dark / Light Mode Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={theme === "dark" ? t.toggleThemeLight : t.toggleThemeDark}
-              aria-label={
-                theme === "dark" ? t.toggleThemeLight : t.toggleThemeDark
-              }
-              className="p-2 rounded-2xl border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-600 dark:text-amber-300 hover:bg-stone-100 dark:hover:bg-[#30364D] transition-colors cursor-pointer"
-            >
-              {theme === "dark" ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
-
-            {/* Desktop User / Login */}
-            <div className="hidden md:flex items-center gap-2">
-              {loading ? (
-                <div className="w-20 h-9 rounded-2xl bg-stone-200 dark:bg-[#262B3D] animate-pulse" />
-              ) : user ? (
-                <div className="flex items-center gap-1.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200 bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] px-3 py-1.5 rounded-2xl shadow-xs">
-                    {user.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={user.image}
-                        alt={user.name}
-                        className="w-5 h-5 rounded-full object-cover"
-                      />
-                    ) : (
-                      <User className="w-4 h-4 text-stone-500" />
-                    )}
-                    <span className="max-w-[120px] truncate">
-                      {user.name || user.email}
-                    </span>
-                    {isAdmin && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-rose-100 dark:bg-rose-950/60 text-[#FF5A5F] rounded-lg">
-                        ADMIN
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    onClick={signOut}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-2xl text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>{t.signOut}</span>
-                  </button>
-                </div>
-              ) : (
-                <Link
-                  href="/login"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-sm font-extrabold bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-1 transition-all shadow-sm"
-                >
-                  <LogIn className="w-4 h-4" />
-                  {t.signIn}
-                </Link>
-              )}
+              <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 hidden sm:block">
+                {t.tagline}
+              </span>
             </div>
+          </Link>
 
-            {/* Mobile Right Sidebar Trigger */}
+          {/* Right Controls: Streak, Freeze & Gems (outside hamburger) + Desktop-only Hamburger */}
+          <div className="flex items-center gap-2">
+            {/* Streak, Freeze & Gems (only shown when logged in, always outside hamburger) */}
+            <StreakMenu />
+
+            {/* Mobile-only Sign In button when logged out (since mobile has no hamburger) */}
+            {!loading && !user && (
+              <Link
+                href="/login"
+                className="md:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-extrabold bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 transition-all shadow-sm"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                {t.signIn}
+              </Link>
+            )}
+
+            {/* Mobile-only User Avatar Popover (for Logout, Dark Mode, Toko, Admin without hamburger) */}
+            {!loading && user && (
+              <div ref={mobileAccountRef} className="md:hidden relative">
+                <button
+                  type="button"
+                  onClick={() => setMobileAccountOpen((v) => !v)}
+                  aria-label="Menu akun"
+                  aria-expanded={mobileAccountOpen}
+                  className="w-9 h-9 rounded-full overflow-hidden border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] flex items-center justify-center cursor-pointer"
+                >
+                  {user.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.image}
+                      alt={user.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-4 h-4 text-stone-600 dark:text-stone-300" />
+                  )}
+                </button>
+
+                {mobileAccountOpen && (
+                  <div className="absolute right-0 mt-2.5 w-60 rounded-3xl bg-white dark:bg-[#23283A] border border-stone-200 dark:border-[#343B54] shadow-2xl p-3 z-50 space-y-2">
+                    <div className="px-2.5 py-2 rounded-2xl bg-stone-50 dark:bg-[#1B1F2E]">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-xs font-extrabold text-stone-900 dark:text-stone-100 truncate">
+                          {user.name || "Pelajar"}
+                        </p>
+                        {isAdmin && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-rose-100 dark:bg-rose-950/60 text-[#FF5A5F] rounded-md shrink-0">
+                            ADMIN
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                        {user.email}
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/shop"
+                      onClick={() => setMobileAccountOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#1B1F2E]"
+                    >
+                      <ShoppingBag className="w-4 h-4 text-sky-500" />
+                      Toko Gems
+                    </Link>
+
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMobileAccountOpen(false)}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#1B1F2E]"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-stone-500" />
+                        Panel Admin
+                      </Link>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#1B1F2E] cursor-pointer"
+                    >
+                      <span>{theme === "dark" ? "Mode Gelap" : "Mode Terang"}</span>
+                      {theme === "dark" ? (
+                        <Sun className="w-4 h-4 text-amber-300" />
+                      ) : (
+                        <Moon className="w-4 h-4 text-stone-600" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileAccountOpen(false);
+                        signOut();
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] text-xs font-extrabold cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      {t.signOut}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Desktop-only Hamburger Trigger */}
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu"
-              className="md:hidden p-2 rounded-2xl border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F]/60 transition-colors cursor-pointer"
+              aria-expanded={drawerOpen}
+              className="hidden md:inline-flex p-2.5 rounded-2xl border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F]/60 hover:text-[#FF5A5F] transition-colors cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -178,10 +230,10 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* Mobile Right-Side Sidebar Drawer */}
+      {/* Slide-Over Hamburger Drawer (Desktop & Mobile) */}
       <div
-        className={`md:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
-          mobileOpen
+        className={`fixed inset-0 z-50 transition-opacity duration-200 ${
+          drawerOpen
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
         }`}
@@ -189,13 +241,13 @@ export function Navbar() {
         {/* Backdrop */}
         <div
           className="absolute inset-0 bg-black/55 backdrop-blur-xs"
-          onClick={() => setMobileOpen(false)}
+          onClick={() => setDrawerOpen(false)}
         />
 
         {/* Right Drawer Panel */}
         <aside
-          className={`absolute top-0 right-0 bottom-0 w-72 max-w-[82vw] bg-white dark:bg-[#262B3D] border-l-2 border-stone-200 dark:border-[#343B54] shadow-2xl flex flex-col justify-between transition-transform duration-200 ease-out ${
-            mobileOpen ? "translate-x-0" : "translate-x-full"
+          className={`absolute top-0 right-0 bottom-0 w-80 max-w-[85vw] bg-white dark:bg-[#262B3D] border-l-2 border-stone-200 dark:border-[#343B54] shadow-2xl flex flex-col justify-between transition-transform duration-200 ease-out ${
+            drawerOpen ? "translate-x-0" : "translate-x-full"
           }`}
         >
           <div className="p-4 space-y-5 overflow-y-auto">
@@ -211,7 +263,7 @@ export function Navbar() {
               </div>
               <button
                 type="button"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => setDrawerOpen(false)}
                 aria-label="Tutup menu"
                 className="p-1.5 rounded-xl text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-[#1D2130] cursor-pointer"
               >
@@ -223,41 +275,57 @@ export function Navbar() {
             <nav className="space-y-1.5">
               <Link
                 href="/"
-                onClick={() => setMobileOpen(false)}
-                className={mobileLinkClass("/")}
+                onClick={() => setDrawerOpen(false)}
+                className={drawerLinkClass("/")}
               >
                 <Home className="w-4 h-4" />
                 Beranda
               </Link>
               <Link
                 href="/hsk"
-                onClick={() => setMobileOpen(false)}
-                className={mobileLinkClass("/hsk")}
+                onClick={() => setDrawerOpen(false)}
+                className={drawerLinkClass("/hsk")}
               >
                 <BookOpen className="w-4 h-4" />
                 Kosakata HSK 1–6
               </Link>
               <Link
+                href="/practice"
+                onClick={() => setDrawerOpen(false)}
+                className={drawerLinkClass("/practice")}
+              >
+                <Gamepad2 className="w-4 h-4" />
+                Latihan
+              </Link>
+              <Link
+                href="/flashcards"
+                onClick={() => setDrawerOpen(false)}
+                className={drawerLinkClass("/flashcards")}
+              >
+                <Layers className="w-4 h-4" />
+                Flashcard
+              </Link>
+              <Link
                 href="/bookmarks"
-                onClick={() => setMobileOpen(false)}
-                className={mobileLinkClass("/bookmarks")}
+                onClick={() => setDrawerOpen(false)}
+                className={drawerLinkClass("/bookmarks")}
               >
                 <Bookmark className="w-4 h-4" />
                 {t.navBookmarks}
               </Link>
               <Link
-                href="/flashcards"
-                onClick={() => setMobileOpen(false)}
-                className={mobileLinkClass("/flashcards")}
+                href="/shop"
+                onClick={() => setDrawerOpen(false)}
+                className={drawerLinkClass("/shop")}
               >
-                <Layers className="w-4 h-4" />
-                Flashcard
+                <ShoppingBag className="w-4 h-4" />
+                Toko Gems
               </Link>
               {isAdmin && (
                 <Link
                   href="/admin"
-                  onClick={() => setMobileOpen(false)}
-                  className={mobileLinkClass("/admin")}
+                  onClick={() => setDrawerOpen(false)}
+                  className={drawerLinkClass("/admin")}
                 >
                   <ShieldCheck className="w-4 h-4" />
                   Panel Admin
@@ -266,7 +334,7 @@ export function Navbar() {
             </nav>
           </div>
 
-          {/* Drawer Footer: User / Login Google (above Dark Mode toggle) */}
+          {/* Drawer Footer: User Profile / Login + Dark Mode + Sign Out */}
           <div className="p-4 border-t border-stone-200 dark:border-[#343B54] space-y-2.5">
             {loading ? (
               <div className="h-12 rounded-2xl bg-stone-100 dark:bg-[#1D2130] animate-pulse" />
@@ -303,7 +371,7 @@ export function Navbar() {
             ) : (
               <Link
                 href="/login"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => setDrawerOpen(false)}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-sm font-extrabold bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 transition-all shadow-sm"
               >
                 <LogIn className="w-4 h-4" />
@@ -314,7 +382,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-full flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] text-xs font-extrabold text-stone-700 dark:text-stone-200 cursor-pointer"
+              className="w-full flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] text-xs font-extrabold text-stone-700 dark:text-stone-200 cursor-pointer hover:border-[#FF5A5F]/50 transition-colors"
             >
               <span>{theme === "dark" ? "Mode Gelap" : "Mode Terang"}</span>
               {theme === "dark" ? (
@@ -328,7 +396,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => {
-                  setMobileOpen(false);
+                  setDrawerOpen(false);
                   signOut();
                 }}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] text-xs font-extrabold hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer"
@@ -340,6 +408,35 @@ export function Navbar() {
           </div>
         </aside>
       </div>
+
+      {/* Mobile Full-Width Bottom Navigation Bar (shown on all pages on mobile) */}
+      <nav
+        aria-label="Navigasi utama mobile"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-t-2 border-stone-200 dark:border-[#343B54] shadow-[0_-6px_24px_rgba(0,0,0,0.08)] pb-[calc(0.85rem+env(safe-area-inset-bottom))]"
+      >
+        <div className="px-2 py-2 grid grid-cols-5 gap-1">
+          {mobileDockItems.map((item) => {
+            const Icon = item.icon;
+            const active = isRouteActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl transition-all ${
+                  active
+                    ? "bg-[#FF5A5F] text-white shadow-sm"
+                    : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-[11px] font-extrabold leading-none truncate">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </>
   );
 }

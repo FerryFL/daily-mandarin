@@ -8,7 +8,7 @@ import React, {
   useId,
   useState,
 } from "react";
-import { Maximize2, Play } from "lucide-react";
+import { Loader2, Maximize2, Play } from "lucide-react";
 import { formatTime } from "@/lib/mandarin/processor";
 import type { VideoSourceType } from "@/types/mandarin";
 
@@ -26,6 +26,8 @@ interface HybridVideoPlayerProps {
   onTimeUpdate: (currentTime: number) => void;
   onPlayStateChange?: (isPlaying: boolean) => void;
   onDurationChange?: (durationSeconds: number) => void;
+  /** Optional interceptor when user taps play on the custom overlay. Return true to handle play externally (e.g., replay section from start). */
+  onPlayRequest?: () => boolean | void;
   initialTime?: number;
   initialPlaybackRate?: number;
   /** When true, hides native YouTube/HTML5 controls and renders our custom player chrome */
@@ -56,6 +58,7 @@ declare global {
       PlayerState?: {
         PLAYING: number;
         PAUSED: number;
+        BUFFERING: number;
         ENDED: number;
       };
     };
@@ -107,6 +110,7 @@ export const HybridVideoPlayer = forwardRef<
     onTimeUpdate,
     onPlayStateChange,
     onDurationChange,
+    onPlayRequest,
     initialTime = 0,
     initialPlaybackRate = 1,
     customControls = false,
@@ -127,8 +131,14 @@ export const HybridVideoPlayer = forwardRef<
   const ytContainerId = `yt-player-${reactId}`;
 
   const [localPlaying, setLocalPlaying] = useState(false);
+  const [isPlayerReady, setIsPlayerReady] = useState(sourceType === "upload");
+  const [isBuffering, setIsBuffering] = useState(false);
   const [localTime, setLocalTime] = useState(initialTime);
   const [localDuration, setLocalDuration] = useState(0);
+  const pendingPlayRef = useRef(false);
+  const pendingSeekRef = useRef<{ seconds: number; autoPlay: boolean } | null>(
+    null
+  );
 
   useEffect(() => {
     onTimeUpdateRef.current = onTimeUpdate;
@@ -144,13 +154,21 @@ export const HybridVideoPlayer = forwardRef<
 
   const doPlay = () => {
     if (sourceType === "upload") {
-      htmlVideoRef.current?.play().catch(() => {});
-    } else if (ytReadyRef.current) {
-      ytPlayerRef.current?.playVideo();
+      setIsBuffering(true);
+      htmlVideoRef.current?.play().catch(() => setIsBuffering(false));
+    } else if (ytReadyRef.current && ytPlayerRef.current) {
+      setIsBuffering(true);
+      ytPlayerRef.current.playVideo();
+    } else {
+      // Queue play until YouTube player finishes onReady
+      pendingPlayRef.current = true;
+      setIsBuffering(true);
     }
   };
 
   const doPause = () => {
+    pendingPlayRef.current = false;
+    setIsBuffering(false);
     if (sourceType === "upload") {
       htmlVideoRef.current?.pause();
     } else if (ytReadyRef.current) {
@@ -164,13 +182,21 @@ export const HybridVideoPlayer = forwardRef<
       htmlVideoRef.current.currentTime = seconds;
       onTimeUpdateRef.current(seconds);
       if (autoPlay) {
-        htmlVideoRef.current.play().catch(() => {});
+        setIsBuffering(true);
+        htmlVideoRef.current.play().catch(() => setIsBuffering(false));
       }
     } else if (ytReadyRef.current && ytPlayerRef.current) {
       ytPlayerRef.current.seekTo(seconds, true);
       onTimeUpdateRef.current(seconds);
       if (autoPlay) {
+        setIsBuffering(true);
         ytPlayerRef.current.playVideo();
+      }
+    } else {
+      pendingSeekRef.current = { seconds, autoPlay };
+      if (autoPlay) {
+        pendingPlayRef.current = true;
+        setIsBuffering(true);
       }
     }
   };
@@ -194,6 +220,8 @@ export const HybridVideoPlayer = forwardRef<
 
     let cancelled = false;
     ytReadyRef.current = false;
+    setIsPlayerReady(false);
+    setIsBuffering(false);
 
     loadYouTubeIframeAPI().then(() => {
       if (cancelled || !window.YT?.Player) return;
@@ -216,6 +244,7 @@ export const HybridVideoPlayer = forwardRef<
             if (cancelled) return;
             ytPlayerRef.current = event.target;
             ytReadyRef.current = true;
+            setIsPlayerReady(true);
             // Force-disable YouTube's built-in CC overlay
             try {
               event.target.unloadModule?.("captions");
@@ -231,10 +260,28 @@ export const HybridVideoPlayer = forwardRef<
             if (initialPlaybackRate !== 1) {
               event.target.setPlaybackRate(initialPlaybackRate);
             }
-            if (initialTime > 0) {
-              event.target.seekTo(initialTime, true);
-              setLocalTime(initialTime);
-              onTimeUpdateRef.current(initialTime);
+            if (pendingSeekRef.current) {
+              const { seconds, autoPlay } = pendingSeekRef.current;
+              pendingSeekRef.current = null;
+              event.target.seekTo(seconds, true);
+              setLocalTime(seconds);
+              onTimeUpdateRef.current(seconds);
+              if (autoPlay || pendingPlayRef.current) {
+                pendingPlayRef.current = false;
+                setIsBuffering(true);
+                event.target.playVideo();
+              }
+            } else {
+              if (initialTime > 0) {
+                event.target.seekTo(initialTime, true);
+                setLocalTime(initialTime);
+                onTimeUpdateRef.current(initialTime);
+              }
+              if (pendingPlayRef.current) {
+                pendingPlayRef.current = false;
+                setIsBuffering(true);
+                event.target.playVideo();
+              }
             }
           },
           onApiChange: (event) => {
@@ -250,7 +297,10 @@ export const HybridVideoPlayer = forwardRef<
             if (cancelled) return;
             const playing =
               event.data === (window.YT?.PlayerState?.PLAYING ?? 1);
+            const buffering =
+              event.data === (window.YT?.PlayerState?.BUFFERING ?? 3);
             setLocalPlaying(playing);
+            setIsBuffering(buffering);
             onPlayStateChangeRef.current?.(playing);
 
             if (playing) {
@@ -395,15 +445,23 @@ export const HybridVideoPlayer = forwardRef<
             setLocalTime(t);
             onTimeUpdateRef.current(t);
           }}
+          onWaiting={() => setIsBuffering(true)}
+          onPlaying={() => {
+            setIsBuffering(false);
+            setLocalPlaying(true);
+            onPlayStateChangeRef.current?.(true);
+          }}
           onPlay={() => {
             setLocalPlaying(true);
             onPlayStateChangeRef.current?.(true);
           }}
           onPause={() => {
+            setIsBuffering(false);
             setLocalPlaying(false);
             onPlayStateChangeRef.current?.(false);
           }}
           onEnded={() => {
+            setIsBuffering(false);
             setLocalPlaying(false);
             onPlayStateChangeRef.current?.(false);
           }}
@@ -415,14 +473,41 @@ export const HybridVideoPlayer = forwardRef<
         <>
           {/* Clickable Video Surface to toggle Play/Pause */}
           <div
-            onClick={() => (localPlaying ? doPause() : doPlay())}
+            onClick={() => {
+              if (localPlaying) {
+                doPause();
+              } else {
+                const handled = onPlayRequest?.();
+                if (!handled) {
+                  doPlay();
+                }
+              }
+            }}
             className="absolute inset-0 z-10 cursor-pointer flex items-center justify-center"
           >
-            {!localPlaying && (
-              <div className="w-16 h-16 rounded-full bg-[#FF5A5F]/95 text-white flex items-center justify-center shadow-2xl border-4 border-white/80 transition-transform group-hover:scale-105">
-                <Play className="w-7 h-7 fill-current ml-1" />
+            {isBuffering ? (
+              <div className="flex flex-col items-center gap-2 px-4 py-3 rounded-2xl bg-black/65 backdrop-blur-xs text-white shadow-2xl">
+                <Loader2 className="w-8 h-8 animate-spin text-[#FF5A5F]" />
+                <span className="text-[11px] font-bold tracking-wide">
+                  Memuat video...
+                </span>
               </div>
-            )}
+            ) : !localPlaying ? (
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-16 h-16 rounded-full bg-[#FF5A5F]/95 text-white flex items-center justify-center shadow-2xl border-4 border-white/80 transition-transform group-hover:scale-105">
+                  {!isPlayerReady && sourceType === "youtube" ? (
+                    <Loader2 className="w-7 h-7 animate-spin" />
+                  ) : (
+                    <Play className="w-7 h-7 fill-current ml-1" />
+                  )}
+                </div>
+                {!isPlayerReady && sourceType === "youtube" && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-black/70 text-[11px] font-bold text-white/90">
+                    Menyiapkan YouTube...
+                  </span>
+                )}
+              </div>
+            ) : null}
           </div>
 
           {/* Custom Bottom Progress Scrubber Overlay */}

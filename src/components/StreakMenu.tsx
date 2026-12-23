@@ -1,0 +1,335 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import Link from "next/link";
+import {
+  Check,
+  ChevronRight,
+  Flame,
+  Gamepad2,
+  Gem,
+  Layers,
+  Play,
+  ShoppingBag,
+  Snowflake,
+  Trophy,
+} from "lucide-react";
+import { useAuth } from "@/components/AuthProvider";
+import { useGamification } from "@/components/GamificationProvider";
+
+export function StreakMenu() {
+  const { user, loading: authLoading } = useAuth();
+  const { data, loading } = useGamification();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  // Only render for logged-in users
+  if (authLoading || !user) return null;
+
+  if (!data && loading) {
+    return (
+      <div className="h-10 w-36 rounded-full bg-stone-200 dark:bg-[#262B3D] animate-pulse" />
+    );
+  }
+
+  if (!data) return null;
+
+  const isActiveToday = data.status === "active_today";
+  const isGracePeriod = data.status === "grace_period";
+
+  const quickMissions = [
+    {
+      key: "fill_blank" as const,
+      label: "Latihan Kalimat",
+      desc: "Selesaikan 1 level",
+      href: "/practice",
+      icon: Gamepad2,
+      gems: 15,
+      done: data.today_activities.includes("fill_blank"),
+    },
+    {
+      key: "flashcard" as const,
+      label: "Flashcard",
+      desc: "Review minimal 5 kartu",
+      href: "/flashcards",
+      icon: Layers,
+      gems: 10,
+      done: data.today_activities.includes("flashcard"),
+    },
+    {
+      key: "video" as const,
+      label: "Tonton Video",
+      desc: "Nonton 45 dtk / 1 bagian",
+      href: "/",
+      icon: Play,
+      gems: 10,
+      done: data.today_activities.includes("video"),
+    },
+  ];
+
+  return (
+    <div ref={containerRef} className="relative">
+      {/* Larger, Prominent Top-Right Badges: Streak + Gems */}
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-label="Detail Streak dan Gems"
+        className="inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer"
+      >
+        {/* Streak Pill */}
+        <span
+          title="Streak Harian"
+          className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold ${
+            isActiveToday
+              ? "bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/25"
+              : isGracePeriod
+              ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 ring-2 ring-amber-400/80"
+              : "bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 border-2 border-stone-200 dark:border-[#343B54]"
+          }`}
+        >
+          <Flame
+            className={`w-4 h-4 sm:w-5 sm:h-5 ${
+              isActiveToday
+                ? "text-amber-200 fill-amber-200"
+                : isGracePeriod
+                ? "text-amber-500 fill-amber-400/60"
+                : "text-orange-400 dark:text-orange-400/80"
+            }`}
+          />
+          <span className="tabular-nums leading-none">{data.current_streak}</span>
+        </span>
+
+        {/* Gems Pill */}
+        <span
+          title="Saldo Gems"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
+        >
+          <Gem className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
+          <span className="tabular-nums leading-none">{data.gems}</span>
+        </span>
+      </button>
+
+      {/* Clean, Informative Popover */}
+      {open && (
+        <div className="absolute right-0 mt-2.5 w-[300px] sm:w-[320px] rounded-3xl bg-white dark:bg-[#23283A] border border-stone-200/90 dark:border-[#343B54] shadow-2xl p-4 z-50 space-y-4">
+          {/* Hero Streak Header */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isActiveToday
+                    ? "bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/25"
+                    : isGracePeriod
+                    ? "bg-amber-100 dark:bg-amber-950/60 text-amber-500"
+                    : "bg-stone-100 dark:bg-[#1B1F2E] text-stone-400"
+                }`}
+              >
+                <Flame
+                  className={`w-6 h-6 ${
+                    isActiveToday
+                      ? "fill-amber-200 text-amber-100"
+                      : isGracePeriod
+                      ? "fill-amber-400/50"
+                      : ""
+                  }`}
+                />
+              </div>
+              <div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-xl font-extrabold text-stone-900 dark:text-stone-100 tabular-nums leading-none">
+                    {data.current_streak}
+                  </span>
+                  <span className="text-xs font-bold text-stone-500 dark:text-stone-400">
+                    hari streak
+                  </span>
+                </div>
+                <p className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 inline-flex items-center gap-1 mt-1">
+                  <Trophy className="w-3 h-3 text-amber-500" />
+                  Rekor {data.longest_streak} hari · ❄️ {data.streak_freezes}/
+                  {data.max_freezes} Freeze
+                </p>
+              </div>
+            </div>
+
+            {/* Status Pill */}
+            <span
+              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
+                isActiveToday
+                  ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
+                  : isGracePeriod
+                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                  : "bg-stone-100 dark:bg-[#1B1F2E] text-stone-500 dark:text-stone-400"
+              }`}
+            >
+              {isActiveToday
+                ? "Aktif ✓"
+                : isGracePeriod
+                ? "Tenggang!"
+                : "Belum aktif"}
+            </span>
+          </div>
+
+          {/* 7-Day Minimal Dots */}
+          <div className="grid grid-cols-7 gap-1 bg-stone-50 dark:bg-[#1B1F2E] rounded-2xl p-2.5">
+            {data.recent_days.map((day) => {
+              const isToday = day.date === data.today;
+              return (
+                <div
+                  key={day.date}
+                  title={day.date}
+                  className="flex flex-col items-center gap-1.5"
+                >
+                  <div
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${
+                      day.state === "active"
+                        ? "bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-xs"
+                        : day.state === "freeze"
+                        ? "bg-sky-500 text-white shadow-xs"
+                        : day.state === "today_pending"
+                        ? "border-2 border-dashed border-amber-400 dark:border-amber-500 text-amber-400"
+                        : "bg-stone-200/80 dark:bg-[#2A3045] text-transparent"
+                    }`}
+                  >
+                    {day.state === "active" ? (
+                      <Flame className="w-3.5 h-3.5 fill-white" />
+                    ) : day.state === "freeze" ? (
+                      <Snowflake className="w-3.5 h-3.5" />
+                    ) : null}
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold leading-none ${
+                      isToday
+                        ? "text-[#FF5A5F]"
+                        : "text-stone-400 dark:text-stone-500"
+                    }`}
+                  >
+                    {day.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Informative Clickable Daily Missions */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+                Misi Hari Ini
+              </span>
+              <span className="text-[10px] font-semibold text-stone-400 dark:text-stone-500">
+                Pilih 1 untuk Streak 🔥
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {quickMissions.map((m) => {
+                const Icon = m.icon;
+                return (
+                  <Link
+                    key={m.key}
+                    href={m.href}
+                    onClick={() => setOpen(false)}
+                    className={`group/item flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-2xl transition-colors ${
+                      m.done
+                        ? "bg-emerald-50/80 dark:bg-emerald-950/30"
+                        : "bg-stone-50 dark:bg-[#1B1F2E] hover:bg-rose-50/70 dark:hover:bg-rose-950/25"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+                          m.done
+                            ? "bg-emerald-500 text-white"
+                            : "bg-white dark:bg-[#262B3D] text-[#FF5A5F] shadow-2xs"
+                        }`}
+                      >
+                        {m.done ? (
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        ) : (
+                          <Icon className="w-3.5 h-3.5" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p
+                          className={`text-xs font-extrabold leading-tight truncate ${
+                            m.done
+                              ? "text-emerald-700 dark:text-emerald-300"
+                              : "text-stone-800 dark:text-stone-100 group-hover/item:text-[#FF5A5F]"
+                          }`}
+                        >
+                          {m.label}
+                        </p>
+                        <p className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 truncate mt-0.5">
+                          {m.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className={`text-[11px] font-extrabold tabular-nums ${
+                          m.done
+                            ? "text-emerald-600/80 dark:text-emerald-400/80 line-through"
+                            : "text-sky-600 dark:text-sky-400"
+                        }`}
+                      >
+                        +{m.gems} 💎
+                      </span>
+                      {!m.done && (
+                        <ChevronRight className="w-3.5 h-3.5 text-stone-300 dark:text-stone-600 group-hover/item:text-[#FF5A5F] transition-colors" />
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Streak Freeze Status + Link to Dedicated Shop Page */}
+          <Link
+            href="/shop"
+            onClick={() => setOpen(false)}
+            className="w-full py-2.5 px-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100/90 dark:hover:bg-sky-950/65 border border-sky-200 dark:border-sky-800/70 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <Snowflake className="w-4 h-4 text-cyan-500 shrink-0" />
+              <span className="truncate">
+                Streak Freeze:{" "}
+                <strong className="tabular-nums">
+                  {data.streak_freezes}/{data.max_freezes}
+                </strong>
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] shrink-0">
+              <ShoppingBag className="w-3.5 h-3.5 text-sky-500" />
+              <span>Toko</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}

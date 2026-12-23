@@ -1,4 +1,5 @@
-import { dbQuery, isDatabaseConfigured } from "@/lib/db";
+import { isDatabaseConfigured } from "@/lib/db";
+import { getPublishedVideosCached } from "@/lib/videos";
 import { HomeView } from "@/components/HomeView";
 import type { MandarinVideo } from "@/types/mandarin";
 
@@ -11,11 +12,7 @@ export default async function HomePage() {
 
   if (configured) {
     try {
-      videos = await dbQuery<MandarinVideo>(
-        `select * from public.mandarin_videos
-         where is_published = true
-         order by created_at desc`
-      );
+      videos = await getPublishedVideosCached();
     } catch (err) {
       loadError = err instanceof Error ? err.message : "Failed to load videos.";
     }

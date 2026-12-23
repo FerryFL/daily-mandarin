@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Play, Search, Film, Clock, PlusCircle, ArrowRight } from "lucide-react";
+import { Play, Search, Film, Clock, PlusCircle, ArrowRight, Loader2 } from "lucide-react";
 import { HskBadge } from "@/components/HskBadge";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { formatTime } from "@/lib/mandarin/processor";
@@ -19,6 +19,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
   const { t } = usePreferences();
   const [selectedHsk, setSelectedHsk] = useState<HskLevel | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
 
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -128,11 +129,18 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                 ? `https://img.youtube.com/vi/${video.youtube_id}/hqdefault.jpg`
                 : null);
 
+            const isOpening = openingVideoId === video.id;
+
             return (
               <Link
                 key={video.id}
                 href={`/watch/${video.slug || video.id}`}
-                className="group bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200/90 dark:border-[#343B54] overflow-hidden shadow-xs hover:shadow-md hover:border-[#FF5A5F]/60 transition-all flex flex-col"
+                onClick={() => setOpeningVideoId(video.id)}
+                className={`group bg-white dark:bg-[#262B3D] rounded-2xl border overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col ${
+                  isOpening
+                    ? "border-[#FF5A5F] ring-2 ring-[#FF5A5F]/30 scale-[0.99]"
+                    : "border-stone-200/90 dark:border-[#343B54] hover:border-[#FF5A5F]/60"
+                }`}
               >
                 {/* 16:9 Thumbnail */}
                 <div className="relative aspect-video bg-stone-900 overflow-hidden">
@@ -165,10 +173,23 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                     </span>
                   ) : null}
 
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span className="w-12 h-12 rounded-full bg-[#FF5A5F] text-white flex items-center justify-center shadow-lg ring-4 ring-white/25">
-                      <Play className="w-5 h-5 fill-current ml-0.5" />
-                    </span>
+                  <div
+                    className={`absolute inset-0 flex items-center justify-center transition-opacity ${
+                      isOpening
+                        ? "opacity-100 bg-black/45 backdrop-blur-[1px]"
+                        : "opacity-0 group-hover:opacity-100"
+                    }`}
+                  >
+                    {isOpening ? (
+                      <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/75 text-white text-xs font-bold shadow-lg">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#FF5A5F]" />
+                        Membuka...
+                      </span>
+                    ) : (
+                      <span className="w-12 h-12 rounded-full bg-[#FF5A5F] text-white flex items-center justify-center shadow-lg ring-4 ring-white/25">
+                        <Play className="w-5 h-5 fill-current ml-0.5" />
+                      </span>
+                    )}
                   </div>
                 </div>
 

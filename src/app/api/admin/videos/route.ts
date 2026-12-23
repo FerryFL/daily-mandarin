@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { requireAdminUser } from "@/lib/auth-server";
 import { dbQuery, getPool } from "@/lib/db";
+import { VIDEOS_CACHE_TAG } from "@/lib/videos";
 
 export async function GET() {
   const admin = await requireAdminUser();
@@ -148,6 +150,8 @@ export async function POST(req: NextRequest) {
     }
 
     await client.query("COMMIT");
+    revalidateTag(VIDEOS_CACHE_TAG);
+    revalidatePath("/");
     return NextResponse.json({ id: videoId });
   } catch (err) {
     await client.query("ROLLBACK");

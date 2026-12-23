@@ -6,6 +6,7 @@ import { Bookmark, BookmarkCheck, Volume2, X, LogIn, PenTool } from "lucide-reac
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
 import { usePreferences } from "@/components/PreferencesProvider";
+import { preloadMandarin, speakMandarin } from "@/lib/mandarin/tts";
 import type { CaptionToken, MandarinCaption } from "@/types/mandarin";
 
 interface WordDetailModalProps {
@@ -32,6 +33,9 @@ export function WordDetailModal({
 
   useEffect(() => {
     setShowWritePad(true);
+    if (token?.text) {
+      preloadMandarin([token.text], 0.9);
+    }
   }, [token?.text]);
 
   if (!token) return null;
@@ -39,12 +43,7 @@ export function WordDetailModal({
   const primaryMeaning = token.meaning_id || t.noMeaningYet;
 
   const speakWord = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "zh-CN";
-    utter.rate = 0.85;
-    window.speechSynthesis.speak(utter);
+    speakMandarin(text, 0.9);
   };
 
   return (

@@ -20,6 +20,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
+import { speakMandarin } from "@/lib/mandarin/tts";
 import type { CharBreakdown, HskLevel } from "@/types/mandarin";
 
 interface HskWordItem {
@@ -114,12 +115,7 @@ export default function HskStudyPage() {
   const selectedWord = selectedIdx !== null ? items[selectedIdx] ?? null : null;
 
   const speak = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    u.rate = 0.85;
-    window.speechSynthesis.speak(u);
+    speakMandarin(text, 0.9);
   };
 
   const handleToggleBookmark = useCallback(

@@ -62,10 +62,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
 
-      {/* Floating Toast Stack (bottom-right on desktop, bottom-center on mobile) */}
+      {/* Floating Toast Stack (above mobile bottom dock on phone, bottom-right on desktop) */}
       <div
         aria-live="polite"
-        className="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2.5 sm:w-full sm:max-w-sm pointer-events-none"
+        className="fixed bottom-24 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2.5 sm:w-full sm:max-w-sm pointer-events-none"
       >
         {toasts.map((item) => {
           const isError = item.type === "error";

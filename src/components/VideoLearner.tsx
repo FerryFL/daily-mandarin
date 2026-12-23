@@ -22,9 +22,11 @@ import {
 import { WordDetailModal } from "@/components/WordDetailModal";
 import { HskBadge } from "@/components/HskBadge";
 import { useAuth } from "@/components/AuthProvider";
+import { useGamification } from "@/components/GamificationProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { formatTime } from "@/lib/mandarin/processor";
+import { speakMandarin } from "@/lib/mandarin/tts";
 import {
   HSK_COLORS,
   type CaptionToken,
@@ -47,10 +49,13 @@ export function VideoLearner({
   initialTime = 0,
 }: VideoLearnerProps) {
   const { user } = useAuth();
+  const { recordActivity } = useGamification();
   const { t } = usePreferences();
   const toast = useToast();
   const playerRef = useRef<HybridPlayerHandle | null>(null);
   const isPlayingRef = useRef(false);
+  const watchedSecondsRef = useRef(0);
+  const videoActivitySentRef = useRef(false);
 
   const clipStart = Math.max(0, Number(video.clip_start_seconds) || 0);
   const clipEnd =
@@ -100,12 +105,7 @@ export function VideoLearner({
   );
 
   const speakSentence = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "zh-CN";
-    utter.rate = 0.85;
-    window.speechSynthesis.speak(utter);
+    speakMandarin(text, 0.92);
   };
 
   useEffect(() => {
@@ -226,6 +226,40 @@ export function VideoLearner({
     setIsPlaying(playing);
   }, []);
 
+  // Track active watch time and award daily video streak/gems after 45s
+  useEffect(() => {
+    watchedSecondsRef.current = 0;
+    videoActivitySentRef.current = false;
+  }, [video.id]);
+
+  useEffect(() => {
+    if (!user || !isPlaying || videoActivitySentRef.current) return;
+    const timer = window.setInterval(() => {
+      if (!isPlayingRef.current || videoActivitySentRef.current) return;
+      watchedSecondsRef.current += 1;
+      if (watchedSecondsRef.current >= 45) {
+        videoActivitySentRef.current = true;
+        recordActivity("video", {
+          videoId: video.id,
+          watchedSeconds: watchedSecondsRef.current,
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [user, isPlaying, video.id, recordActivity]);
+
+  // Also trigger video activity if user finishes a video section
+  useEffect(() => {
+    if (!user || sectionCompletedIdx === null || videoActivitySentRef.current) {
+      return;
+    }
+    videoActivitySentRef.current = true;
+    recordActivity("video", {
+      videoId: video.id,
+      completedSection: sectionCompletedIdx,
+    });
+  }, [user, sectionCompletedIdx, video.id, recordActivity]);
+
   const handleTimeUpdate = useCallback(
     (time: number) => {
       if (clipStart > 0 && time < clipStart - 0.5 && isPlayingRef.current) {
@@ -291,7 +325,7 @@ export function VideoLearner({
     playerRef.current?.seekTo(sec.start_time, autoPlay);
   };
 
-  const handleReplaySection = () => {
+  const handleReplaySection = useCallback(() => {
     if (!activeSection) {
       playerRef.current?.seekTo(clipStart, true);
       return;
@@ -299,7 +333,45 @@ export function VideoLearner({
     setSectionCompletedIdx(null);
     lastAutoPausedSectionRef.current = null;
     playerRef.current?.seekTo(activeSection.start_time, true);
-  };
+  }, [activeSection, clipStart]);
+
+  // If the current section (or clip) just finished, pressing Play replays it from the beginning
+  const handlePlayRequest = useCallback((): boolean => {
+    const isAtSectionEnd =
+      activeSection != null &&
+      (sectionCompletedIdx !== null ||
+        (autoPauseSection && currentTime >= activeSection.end_time - 0.25));
+
+    if (isAtSectionEnd) {
+      handleReplaySection();
+      return true;
+    }
+
+    if (clipEnd !== null && currentTime >= clipEnd - 0.25) {
+      setSectionCompletedIdx(null);
+      lastAutoPausedSectionRef.current = null;
+      playerRef.current?.seekTo(clipStart, true);
+      return true;
+    }
+
+    return false;
+  }, [
+    activeSection,
+    sectionCompletedIdx,
+    autoPauseSection,
+    currentTime,
+    clipEnd,
+    clipStart,
+    handleReplaySection,
+  ]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (isPlaying) {
+      playerRef.current?.pause();
+    } else if (!handlePlayRequest()) {
+      playerRef.current?.play();
+    }
+  }, [isPlaying, handlePlayRequest]);
 
   // Music-player style Previous / Next (steps through captions, or switches sections cleanly)
   const handlePrev = () => {
@@ -390,6 +462,7 @@ export function VideoLearner({
         if (res.ok) {
           setBookmarkedWords((prev) => new Set(prev).add(token.text));
           showToast(`"${token.text}" ${t.toastWordSaved}`);
+          recordActivity("bookmark", { hanzi: token.text, videoId: video.id });
         }
       }
     } finally {
@@ -480,9 +553,7 @@ export function VideoLearner({
 
           <button
             type="button"
-            onClick={() =>
-              isPlaying ? playerRef.current?.pause() : playerRef.current?.play()
-            }
+            onClick={handleTogglePlay}
             aria-label={isPlaying ? t.pause : t.play}
             className="w-14 h-14 rounded-full bg-[#FF5A5F] text-white border-b-4 border-rose-800 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 transition-all shadow-lg flex items-center justify-center cursor-pointer"
           >
@@ -566,7 +637,7 @@ export function VideoLearner({
   );
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-48 lg:pb-8 space-y-5">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-64 md:pb-48 lg:pb-8 space-y-5">
       {/* Top Breadcrumb & Video Meta */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
@@ -624,6 +695,7 @@ export function VideoLearner({
               youtubeId={video.youtube_id}
               onTimeUpdate={handleTimeUpdate}
               onPlayStateChange={handlePlayStateChange}
+              onPlayRequest={handlePlayRequest}
               initialTime={effectiveInitialTime}
               initialPlaybackRate={0.75}
               customControls={true}
@@ -835,8 +907,8 @@ export function VideoLearner({
         </div>
       </div>
 
-      {/* Mobile Sticky Bottom Music-Player Dock */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30">
+      {/* Mobile Sticky Bottom Music-Player Dock (sits cleanly above mobile bottom navbar) */}
+      <div className="lg:hidden fixed bottom-[76px] md:bottom-0 inset-x-0 z-30">
         {renderMusicPlayerDeck(true)}
       </div>
 

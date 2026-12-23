@@ -221,6 +221,64 @@ drop trigger if exists trg_mandarin_video_requests_updated_at on public.mandarin
 create trigger trg_mandarin_video_requests_updated_at
   before update on public.mandarin_video_requests
   for each row execute function public.mandarin_set_updated_at();
+
+-- ============================================================================
+-- 3. Gamification Tables: Streak, Gems, Streak Freeze & Activity Logs
+-- ============================================================================
+create table if not exists public.mandarin_user_gamification (
+  user_id text primary key references public.mandarin_user(id) on delete cascade,
+  current_streak integer not null default 0,
+  longest_streak integer not null default 0,
+  last_activity_date date,
+  gems integer not null default 0,
+  streak_freezes integer not null default 0,
+  timezone text not null default 'Asia/Jakarta',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_mandarin_user_gamification_updated_at on public.mandarin_user_gamification;
+create trigger trg_mandarin_user_gamification_updated_at
+  before update on public.mandarin_user_gamification
+  for each row execute function public.mandarin_set_updated_at();
+
+create table if not exists public.mandarin_activity_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null references public.mandarin_user(id) on delete cascade,
+  activity_date date not null,
+  activity_type text not null check (activity_type in ('flashcard', 'video', 'fill_blank', 'bookmark', 'freeze')),
+  gems_earned integer not null default 0,
+  meta jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_mandarin_activity_logs_user_date
+  on public.mandarin_activity_logs(user_id, activity_date desc);
+
+-- ============================================================================
+-- 4. Fill-in-the-Blank Level Progress (Duolingo-style Practice)
+-- ============================================================================
+create table if not exists public.mandarin_fill_blank_progress (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null references public.mandarin_user(id) on delete cascade,
+  hsk_level smallint not null check (hsk_level between 1 and 6),
+  stage_number integer not null check (stage_number >= 1),
+  best_score integer not null default 0,
+  total_questions integer not null default 5,
+  stars smallint not null default 0 check (stars between 0 and 3),
+  completed boolean not null default false,
+  attempts integer not null default 0,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, hsk_level, stage_number)
+);
+create index if not exists idx_mandarin_fill_blank_user_hsk
+  on public.mandarin_fill_blank_progress(user_id, hsk_level, stage_number);
+
+drop trigger if exists trg_mandarin_fill_blank_updated_at on public.mandarin_fill_blank_progress;
+create trigger trg_mandarin_fill_blank_updated_at
+  before update on public.mandarin_fill_blank_progress
+  for each row execute function public.mandarin_set_updated_at();
 `;
 
 async function main() {
