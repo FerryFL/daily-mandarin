@@ -1288,7 +1288,9 @@ export function AdminVideoEditor({
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
               Nama Serial / Film{" "}
-              <span className="font-normal text-stone-400">(opsional — untuk filter di Home)</span>
+              <span className="font-normal text-stone-400">
+                (opsional — kosongkan untuk masuk &ldquo;Lainnya&rdquo;)
+              </span>
             </label>
             <input
               type="text"

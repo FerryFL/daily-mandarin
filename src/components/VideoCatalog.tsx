@@ -24,9 +24,18 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
 
   const seriesOptions = useMemo(() => {
     const map = new Map<string, { label: string; count: number }>();
+    let othersCount = 0;
+
     for (const v of videos) {
       const raw = v.series?.trim();
-      if (!raw) continue;
+      if (
+        !raw ||
+        raw.toLowerCase() === "lainnya" ||
+        raw.toLowerCase() === "others"
+      ) {
+        othersCount++;
+        continue;
+      }
       const key = raw.toLowerCase();
       const existing = map.get(key);
       if (existing) {
@@ -35,9 +44,16 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
         map.set(key, { label: raw, count: 1 });
       }
     }
-    return Array.from(map.entries())
+
+    const list = Array.from(map.entries())
       .map(([key, val]) => ({ key, ...val }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+    if (othersCount > 0) {
+      list.push({ key: "__others__", label: "Lainnya", count: othersCount });
+    }
+
+    return list;
   }, [videos]);
 
   const filteredVideos = useMemo(() => {
@@ -53,13 +69,19 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
       }
       if (selectedSeries !== "all") {
         const vSeries = v.series?.trim().toLowerCase() ?? "";
-        if (vSeries !== selectedSeries) return false;
+        if (selectedSeries === "__others__") {
+          if (vSeries && vSeries !== "lainnya" && vSeries !== "others") {
+            return false;
+          }
+        } else if (vSeries !== selectedSeries) {
+          return false;
+        }
       }
       if (q) {
         const matchTitle = v.title.toLowerCase().includes(q);
         const matchDesc = (v.description ?? "").toLowerCase().includes(q);
         const matchCat = v.category.toLowerCase().includes(q);
-        const matchSeries = (v.series ?? "").toLowerCase().includes(q);
+        const matchSeries = (v.series || "Lainnya").toLowerCase().includes(q);
         return matchTitle || matchDesc || matchCat || matchSeries;
       }
       return true;
