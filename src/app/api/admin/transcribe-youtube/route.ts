@@ -11,7 +11,7 @@ import {
 } from "@/lib/mandarin/gemini-translate";
 
 export const runtime = "nodejs";
-export const maxDuration = 600;
+export const maxDuration = 300;
 
 const ALLOWED_MODELS = new Set([
   "tiny",
