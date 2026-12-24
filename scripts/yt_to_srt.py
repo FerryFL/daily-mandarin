@@ -234,20 +234,38 @@ def download_audio(url: str, work_dir: Path, ffmpeg_path: str) -> tuple[Path, st
 
     out_tmpl = str(work_dir / "source.%(ext)s")
     ydl_opts: dict[str, Any] = {
-        "format": "bestaudio[ext=m4a]/bestaudio/best",
-        "outtmpl": out_tmpl,
+        "format": "bestaudio/bestaudio*/best",
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "ffmpeg_location": ffmpeg_path,
+        "outtmpl": out_tmpl,
+        "js_runtimes": {"node": {}},
+        "remote_components": ["ejs:github"],
         "progress_hooks": [progress_hook],
     }
 
+    cookies_file = os.environ.get("YT_DLP_COOKIES_FILE", "").strip().strip('"').strip("'")
+    if cookies_file and Path(cookies_file).is_file():
+        ydl_opts["cookiefile"] = cookies_file
+        log("Using YT_DLP_COOKIES_FILE for YouTube authentication.")
+
     emit_progress("download_audio", 0, "Menghubungi YouTube & mengambil info audio...")
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        title = str(info.get("title") or "youtube-video")
-        duration = info.get("duration")
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            title = str(info.get("title") or "youtube-video")
+            duration = info.get("duration")
+    except yt_dlp.utils.DownloadError as first_err:
+        if "Requested format is not available" in str(first_err):
+            log("Format audio spesifik tidak tersedia, mencoba format default YouTube...")
+            fallback_opts = {k: v for k, v in ydl_opts.items() if k != "format"}
+            with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                title = str(info.get("title") or "youtube-video")
+                duration = info.get("duration")
+        else:
+            raise
 
     candidates = [p for p in work_dir.glob("source.*") if p.is_file() and not p.name.endswith(".part")]
     if not candidates:

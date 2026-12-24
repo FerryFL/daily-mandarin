@@ -316,14 +316,17 @@ export function VideoLearner({
     ]
   );
 
-  const handleSelectSection = (idx: number, autoPlay = true) => {
-    const sec = sections[idx];
-    if (!sec) return;
-    setSelectedSectionIdx(idx);
-    setSectionCompletedIdx(null);
-    lastAutoPausedSectionRef.current = null;
-    playerRef.current?.seekTo(sec.start_time, autoPlay);
-  };
+  const handleSelectSection = useCallback(
+    (idx: number, autoPlay = true) => {
+      const sec = sections[idx];
+      if (!sec) return;
+      setSelectedSectionIdx(idx);
+      setSectionCompletedIdx(null);
+      lastAutoPausedSectionRef.current = null;
+      playerRef.current?.seekTo(sec.start_time, autoPlay);
+    },
+    [sections]
+  );
 
   const handleReplaySection = useCallback(() => {
     if (!activeSection) {
@@ -335,7 +338,8 @@ export function VideoLearner({
     playerRef.current?.seekTo(activeSection.start_time, true);
   }, [activeSection, clipStart]);
 
-  // If the current section (or clip) just finished, pressing Play replays it from the beginning
+  // If the current section just finished and paused, pressing Play advances to the next section
+  // (or replays if already on the last section)
   const handlePlayRequest = useCallback((): boolean => {
     const isAtSectionEnd =
       activeSection != null &&
@@ -343,7 +347,11 @@ export function VideoLearner({
         (autoPauseSection && currentTime >= activeSection.end_time - 0.25));
 
     if (isAtSectionEnd) {
-      handleReplaySection();
+      if (selectedSectionIdx + 1 < sections.length) {
+        handleSelectSection(selectedSectionIdx + 1, true);
+      } else {
+        handleReplaySection();
+      }
       return true;
     }
 
@@ -360,8 +368,11 @@ export function VideoLearner({
     sectionCompletedIdx,
     autoPauseSection,
     currentTime,
+    selectedSectionIdx,
+    sections.length,
     clipEnd,
     clipStart,
+    handleSelectSection,
     handleReplaySection,
   ]);
 

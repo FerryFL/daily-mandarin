@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { dbQuery } from "@/lib/db";
 import type {
   MandarinCaption,
@@ -17,27 +16,20 @@ export interface VideoDetailBundle {
   captions: MandarinCaption[];
 }
 
-export const getPublishedVideosCached = unstable_cache(
-  async (): Promise<MandarinVideo[]> => {
-    const rows = await dbQuery<MandarinVideo>(
-      `select * from public.mandarin_videos
-       where is_published = true
-       order by created_at desc`
-    );
-    return rows.map((v) => ({
-      ...v,
-      clip_start_seconds:
-        v.clip_start_seconds != null ? Number(v.clip_start_seconds) : 0,
-      clip_end_seconds:
-        v.clip_end_seconds != null ? Number(v.clip_end_seconds) : null,
-    }));
-  },
-  ["published-videos-list"],
-  {
-    revalidate: 60,
-    tags: [VIDEOS_CACHE_TAG],
-  }
-);
+export async function getPublishedVideosCached(): Promise<MandarinVideo[]> {
+  const rows = await dbQuery<MandarinVideo>(
+    `select * from public.mandarin_videos
+     where is_published = true
+     order by created_at desc`
+  );
+  return rows.map((v) => ({
+    ...v,
+    clip_start_seconds:
+      v.clip_start_seconds != null ? Number(v.clip_start_seconds) : 0,
+    clip_end_seconds:
+      v.clip_end_seconds != null ? Number(v.clip_end_seconds) : null,
+  }));
+}
 
 async function fetchVideoDetailSingleQuery(
   idOrSlug: string
@@ -105,13 +97,5 @@ async function fetchVideoDetailSingleQuery(
 export function getVideoDetailCached(
   idOrSlug: string
 ): Promise<VideoDetailBundle | null> {
-  const cachedFn = unstable_cache(
-    () => fetchVideoDetailSingleQuery(idOrSlug),
-    ["video-detail", idOrSlug],
-    {
-      revalidate: 120,
-      tags: [VIDEOS_CACHE_TAG, `video-${idOrSlug}`],
-    }
-  );
-  return cachedFn();
+  return fetchVideoDetailSingleQuery(idOrSlug);
 }
