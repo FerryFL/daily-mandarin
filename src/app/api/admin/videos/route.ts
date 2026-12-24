@@ -69,16 +69,31 @@ export async function POST(req: NextRequest) {
       ? Math.min(MAX_CLIP_SECONDS, Math.round(Number(video.duration_seconds)))
       : null;
 
+  const hskLevel = Math.min(6, Math.max(1, Number(video.hsk_level) || 1));
+  const rawHskMax =
+    video.hsk_level_max != null && video.hsk_level_max !== ""
+      ? Number(video.hsk_level_max)
+      : null;
+  const hskLevelMax =
+    rawHskMax != null && Number.isFinite(rawHskMax) && rawHskMax > hskLevel
+      ? Math.min(6, Math.round(rawHskMax))
+      : null;
+
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
 
+    const seriesName =
+      typeof video.series === "string" && video.series.trim()
+        ? video.series.trim()
+        : null;
+
     const vidRes = await client.query(
       `insert into public.mandarin_videos (
         title, slug, description, source_type, video_url, youtube_id,
-        thumbnail_url, hsk_level, category, duration_seconds,
+        thumbnail_url, hsk_level, hsk_level_max, category, series, duration_seconds,
         clip_start_seconds, clip_end_seconds, is_published, created_by
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
       returning id`,
       [
         video.title,
@@ -88,8 +103,10 @@ export async function POST(req: NextRequest) {
         video.video_url,
         video.youtube_id || null,
         video.thumbnail_url || null,
-        video.hsk_level || 1,
+        hskLevel,
+        hskLevelMax,
         video.category || "Drama",
+        seriesName,
         effectiveDuration,
         clipStart,
         clipEnd,

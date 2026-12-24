@@ -24,6 +24,12 @@ export async function getPublishedVideosCached(): Promise<MandarinVideo[]> {
   );
   return rows.map((v) => ({
     ...v,
+    series: v.series?.trim() || null,
+    hsk_level: Number(v.hsk_level) as MandarinVideo["hsk_level"],
+    hsk_level_max:
+      v.hsk_level_max != null
+        ? (Number(v.hsk_level_max) as MandarinVideo["hsk_level"])
+        : null,
     clip_start_seconds:
       v.clip_start_seconds != null ? Number(v.clip_start_seconds) : 0,
     clip_end_seconds:
@@ -68,6 +74,12 @@ async function fetchVideoDetailSingleQuery(
   const rawVideo = rows[0].video;
   const video: MandarinVideo = {
     ...rawVideo,
+    series: rawVideo.series?.trim() || null,
+    hsk_level: Number(rawVideo.hsk_level) as MandarinVideo["hsk_level"],
+    hsk_level_max:
+      rawVideo.hsk_level_max != null
+        ? (Number(rawVideo.hsk_level_max) as MandarinVideo["hsk_level"])
+        : null,
     clip_start_seconds:
       rawVideo.clip_start_seconds != null
         ? Number(rawVideo.clip_start_seconds)

@@ -80,7 +80,9 @@ create table if not exists public.mandarin_videos (
   youtube_id text,
   thumbnail_url text,
   hsk_level smallint not null check (hsk_level between 1 and 6),
+  hsk_level_max smallint check (hsk_level_max between 1 and 6),
   category text not null default 'Drama',
+  series text,
   duration_seconds integer,
   clip_start_seconds numeric(10, 3) not null default 0,
   clip_end_seconds numeric(10, 3),
@@ -92,6 +94,8 @@ create table if not exists public.mandarin_videos (
 
 alter table public.mandarin_videos add column if not exists clip_start_seconds numeric(10, 3) not null default 0;
 alter table public.mandarin_videos add column if not exists clip_end_seconds numeric(10, 3);
+alter table public.mandarin_videos add column if not exists hsk_level_max smallint check (hsk_level_max between 1 and 6);
+alter table public.mandarin_videos add column if not exists series text;
 
 -- If upgrading from previous uuid created_by column, convert safely to text
 do $$

@@ -297,7 +297,11 @@ export default function AdminDashboardPage() {
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <HskBadge level={v.hsk_level} size="xs" />
+                      <HskBadge
+                        level={v.hsk_level}
+                        maxLevel={v.hsk_level_max}
+                        size="xs"
+                      />
                       <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300">
                         {v.source_type === "youtube" ? "YouTube" : "MP4 Upload"}
                       </span>
@@ -316,6 +320,7 @@ export default function AdminDashboardPage() {
                     </h2>
                     <p className="text-xs text-stone-400 truncate">
                       /{v.slug} · {v.category}
+                      {v.series ? ` · ${v.series}` : ""}
                     </p>
                   </div>
 

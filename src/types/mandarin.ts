@@ -41,7 +41,9 @@ export interface MandarinVideo {
   youtube_id: string | null;
   thumbnail_url: string | null;
   hsk_level: HskLevel;
+  hsk_level_max?: HskLevel | null;
   category: string;
+  series?: string | null;
   duration_seconds: number | null;
   clip_start_seconds?: number | null;
   clip_end_seconds?: number | null;
@@ -118,6 +120,7 @@ export interface MandarinVideoRequest {
   youtube_id: string | null;
   title: string;
   category: string;
+  series?: string | null;
   notes: string | null;
   status: VideoRequestStatus;
   created_video_id: string | null;

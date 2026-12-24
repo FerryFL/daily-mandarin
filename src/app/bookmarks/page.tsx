@@ -365,7 +365,11 @@ export default function BookmarksPage() {
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <HskBadge level={v.hsk_level} size="sm" />
+                    <HskBadge
+                      level={v.hsk_level}
+                      maxLevel={v.hsk_level_max}
+                      size="sm"
+                    />
                     <button
                       type="button"
                       onClick={() =>

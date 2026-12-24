@@ -2,9 +2,11 @@ import { HSK_COLORS, type HskLevel } from "@/types/mandarin";
 
 export function HskBadge({
   level,
+  maxLevel,
   size = "sm",
 }: {
   level: HskLevel | null | undefined;
+  maxLevel?: HskLevel | null | undefined;
   size?: "xs" | "sm" | "md";
 }) {
   if (!level) {
@@ -16,6 +18,8 @@ export function HskBadge({
   }
 
   const style = HSK_COLORS[level];
+  const label =
+    maxLevel && maxLevel > level ? `HSK ${level}–${maxLevel}` : style.label;
   const sizeClass =
     size === "xs"
       ? "px-1.5 py-0.5 text-[10px]"
@@ -27,7 +31,7 @@ export function HskBadge({
     <span
       className={`inline-flex items-center rounded-full border font-extrabold ${style.badge} ${sizeClass}`}
     >
-      {style.label}
+      {label}
     </span>
   );
 }

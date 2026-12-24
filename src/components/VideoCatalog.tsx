@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Play, Search, Film, Clock, PlusCircle, ArrowRight, Loader2 } from "lucide-react";
+import { Play, Search, Film, Clock, PlusCircle, ArrowRight, Loader2, Clapperboard } from "lucide-react";
 import { HskBadge } from "@/components/HskBadge";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { formatTime } from "@/lib/mandarin/processor";
@@ -18,22 +18,53 @@ interface VideoCatalogProps {
 export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
   const { t } = usePreferences();
   const [selectedHsk, setSelectedHsk] = useState<HskLevel | "all">("all");
+  const [selectedSeries, setSelectedSeries] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
+
+  const seriesOptions = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    for (const v of videos) {
+      const raw = v.series?.trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.count++;
+      } else {
+        map.set(key, { label: raw, count: 1 });
+      }
+    }
+    return Array.from(map.entries())
+      .map(([key, val]) => ({ key, ...val }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [videos]);
 
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return videos.filter((v) => {
-      if (selectedHsk !== "all" && v.hsk_level !== selectedHsk) return false;
+      if (selectedHsk !== "all") {
+        const minLvl = v.hsk_level;
+        const maxLvl =
+          v.hsk_level_max && v.hsk_level_max >= minLvl
+            ? v.hsk_level_max
+            : minLvl;
+        if (selectedHsk < minLvl || selectedHsk > maxLvl) return false;
+      }
+      if (selectedSeries !== "all") {
+        const vSeries = v.series?.trim().toLowerCase() ?? "";
+        if (vSeries !== selectedSeries) return false;
+      }
       if (q) {
         const matchTitle = v.title.toLowerCase().includes(q);
         const matchDesc = (v.description ?? "").toLowerCase().includes(q);
         const matchCat = v.category.toLowerCase().includes(q);
-        return matchTitle || matchDesc || matchCat;
+        const matchSeries = (v.series ?? "").toLowerCase().includes(q);
+        return matchTitle || matchDesc || matchCat || matchSeries;
       }
       return true;
     });
-  }, [videos, selectedHsk, searchQuery]);
+  }, [videos, selectedHsk, selectedSeries, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -53,45 +84,92 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
           </span>
         </div>
 
-        <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200/90 dark:border-[#343B54] p-3 sm:p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5 md:pb-0">
-            <button
-              type="button"
-              onClick={() => setSelectedHsk("all")}
-              className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                selectedHsk === "all"
-                  ? "bg-[#FF5A5F] text-white shadow-xs"
-                  : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
-              }`}
-            >
-              {t.allLevels}
-            </button>
-            {HSK_LEVELS.map((lvl) => (
+        <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200/90 dark:border-[#343B54] p-3 sm:p-3.5 space-y-3 shadow-xs">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
               <button
-                key={lvl}
                 type="button"
-                onClick={() => setSelectedHsk(lvl)}
+                onClick={() => setSelectedHsk("all")}
                 className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                  selectedHsk === lvl
+                  selectedHsk === "all"
                     ? "bg-[#FF5A5F] text-white shadow-xs"
                     : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
                 }`}
               >
-                HSK {lvl}
+                {t.allLevels}
               </button>
-            ))}
+              {HSK_LEVELS.map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setSelectedHsk(lvl)}
+                  className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    selectedHsk === lvl
+                      ? "bg-[#FF5A5F] text-white shadow-xs"
+                      : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
+                  }`}
+                >
+                  HSK {lvl}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full md:w-72">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="w-full pl-9 pr-3.5 py-2 text-sm rounded-xl border border-stone-200 dark:border-[#343B54] bg-stone-50 dark:bg-[#1D2130] text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#191D2A] focus:outline-none focus:border-[#FF5A5F] transition-colors"
+              />
+            </div>
           </div>
 
-          <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              className="w-full pl-9 pr-3.5 py-2 text-sm rounded-xl border border-stone-200 dark:border-[#343B54] bg-stone-50 dark:bg-[#1D2130] text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#191D2A] focus:outline-none focus:border-[#FF5A5F] transition-colors"
-            />
-          </div>
+          {seriesOptions.length > 0 && (
+            <div className="pt-2.5 border-t border-stone-100 dark:border-[#343B54] flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 mr-1">
+                <Clapperboard className="w-3.5 h-3.5" />
+                Serial / Film:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedSeries("all")}
+                className={`shrink-0 px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  selectedSeries === "all"
+                    ? "bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs"
+                    : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
+                }`}
+              >
+                Semua
+              </button>
+              {seriesOptions.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() =>
+                    setSelectedSeries((prev) => (prev === s.key ? "all" : s.key))
+                  }
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    selectedSeries === s.key
+                      ? "bg-[#FF5A5F] text-white shadow-xs"
+                      : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
+                  }`}
+                >
+                  <span>{s.label}</span>
+                  <span
+                    className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md tabular-nums ${
+                      selectedSeries === s.key
+                        ? "bg-white/20 text-white"
+                        : "bg-stone-200/80 dark:bg-[#262B3D] text-stone-500 dark:text-stone-400"
+                    }`}
+                  >
+                    {s.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -160,7 +238,11 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
 
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                    <HskBadge level={video.hsk_level} size="sm" />
+                    <HskBadge
+                      level={video.hsk_level}
+                      maxLevel={video.hsk_level_max}
+                      size="sm"
+                    />
                     <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-black/60 text-white/95 backdrop-blur-xs">
                       {video.category}
                     </span>
@@ -196,6 +278,12 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                 {/* Card Content */}
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div>
+                    {video.series && (
+                      <div className="mb-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#FF5A5F]">
+                        <Clapperboard className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{video.series}</span>
+                      </div>
+                    )}
                     <h3 className="font-bold text-stone-900 dark:text-stone-100 group-hover:text-[#FF5A5F] transition-colors line-clamp-2 leading-snug text-[15px]">
                       {video.title}
                     </h3>

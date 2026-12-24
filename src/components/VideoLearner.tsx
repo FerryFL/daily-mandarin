@@ -663,10 +663,19 @@ export function VideoLearner({
             <h1 className="text-lg sm:text-2xl font-extrabold text-stone-900 dark:text-stone-100">
               {video.title}
             </h1>
-            <HskBadge level={video.hsk_level} size="sm" />
+            <HskBadge
+              level={video.hsk_level}
+              maxLevel={video.hsk_level_max}
+              size="sm"
+            />
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-stone-200/80 dark:bg-[#262B3D] text-stone-700 dark:text-stone-300">
               {video.category}
             </span>
+            {video.series && (
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] border border-rose-200/80 dark:border-rose-900/60">
+                {video.series}
+              </span>
+            )}
           </div>
         </div>
 

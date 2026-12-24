@@ -193,30 +193,199 @@ export function segmentAndAnnotate(sentence: string): {
   return { pinyin: fullPinyin, tokens, detectedHsk };
 }
 
+export interface VideoHskAnalysis {
+  recommendedLevel: HskLevel;
+  suggestedRange: [HskLevel, HskLevel];
+  totalWordTokens: number;
+  taggedWordTokens: number;
+  uniqueWordCount: number;
+  countsByLevel: Record<HskLevel, number>;
+  percentByLevel: Record<HskLevel, number>;
+  cumulativeCoverage: Record<HskLevel, number>;
+  nonHskCount: number;
+  nonHskPercent: number;
+  charsPerSecond: number | null;
+  speechPace: "slow" | "normal" | "fast" | null;
+}
+
+const HSK_LEVEL_LIST: HskLevel[] = [1, 2, 3, 4, 5, 6];
+const COVERAGE_TARGET = 0.8;
+
 /**
- * Estimates the recommended HSK 2.0 level (1–6) for a whole video
- * based on the 75th percentile of unique HSK-tagged words in its captions.
+ * Analyzes a video's captions using token-frequency-weighted HSK coverage
+ * (comprehensible input model: finds the lowest HSK level covering >= 80%
+ * of spoken HSK-tagged word occurrences) plus optional speech-rate metrics.
  */
-export function estimateVideoHskLevel(
-  captions: Array<{ tokens: CaptionToken[] }>
-): HskLevel {
-  const uniqueWordLevels = new Map<string, HskLevel>();
+export function analyzeVideoHsk(
+  captions: Array<{
+    tokens: CaptionToken[];
+    start_time?: number;
+    end_time?: number;
+  }>
+): VideoHskAnalysis {
+  const countsByLevel: Record<HskLevel, number> = {
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+    6: 0,
+  };
+  const uniqueWords = new Set<string>();
+  let totalWordTokens = 0;
+  let taggedWordTokens = 0;
+  let nonHskCount = 0;
+  let totalHanziForRate = 0;
+  let totalSpokenSeconds = 0;
+
   for (const cap of captions) {
+    let captionHanziCount = 0;
+
     for (const tok of cap.tokens) {
-      if (!tok.is_punctuation && tok.hsk_level) {
-        uniqueWordLevels.set(tok.text, tok.hsk_level);
+      if (tok.is_punctuation) continue;
+      if (!CHINESE_CHAR_REGEX.test(tok.text)) continue;
+
+      totalWordTokens++;
+      uniqueWords.add(tok.text);
+
+      for (const ch of Array.from(tok.text)) {
+        if (isChineseChar(ch)) captionHanziCount++;
       }
+
+      if (tok.hsk_level && tok.hsk_level >= 1 && tok.hsk_level <= 6) {
+        countsByLevel[tok.hsk_level]++;
+        taggedWordTokens++;
+      } else {
+        nonHskCount++;
+      }
+    }
+
+    if (
+      captionHanziCount > 0 &&
+      typeof cap.start_time === "number" &&
+      typeof cap.end_time === "number" &&
+      cap.end_time > cap.start_time
+    ) {
+      totalHanziForRate += captionHanziCount;
+      totalSpokenSeconds += Math.min(cap.end_time - cap.start_time, 15);
     }
   }
 
-  const levels = Array.from(uniqueWordLevels.values()).sort((a, b) => a - b);
-  if (levels.length === 0) return 1;
+  const percentByLevel: Record<HskLevel, number> = {
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+    6: 0,
+  };
+  const cumulativeCoverage: Record<HskLevel, number> = {
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+    6: 0,
+  };
 
-  const p75Index = Math.min(
-    levels.length - 1,
-    Math.floor(levels.length * 0.75)
-  );
-  return levels[p75Index];
+  if (totalWordTokens > 0) {
+    for (const lvl of HSK_LEVEL_LIST) {
+      percentByLevel[lvl] = Math.round(
+        (countsByLevel[lvl] / totalWordTokens) * 100
+      );
+    }
+  }
+
+  const nonHskPercent =
+    totalWordTokens > 0
+      ? Math.round((nonHskCount / totalWordTokens) * 100)
+      : 0;
+
+  let recommendedLevel: HskLevel = 1;
+  const cumulativeRatio: Record<HskLevel, number> = {
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+    6: 0,
+  };
+
+  if (taggedWordTokens > 0) {
+    let running = 0;
+    let found = false;
+    for (const lvl of HSK_LEVEL_LIST) {
+      running += countsByLevel[lvl];
+      const ratio = running / taggedWordTokens;
+      cumulativeRatio[lvl] = ratio;
+      cumulativeCoverage[lvl] = Math.round(ratio * 100);
+      if (!found && ratio >= COVERAGE_TARGET) {
+        recommendedLevel = lvl;
+        found = true;
+      }
+    }
+    if (!found) {
+      recommendedLevel = 6;
+    }
+  }
+
+  // Compute a helpful 1-step range suggestion (e.g. HSK 2–3 when HSK 2 already covers >= 65%)
+  let minRange: HskLevel = recommendedLevel;
+  let maxRange: HskLevel = recommendedLevel;
+  if (taggedWordTokens > 0) {
+    if (
+      recommendedLevel > 1 &&
+      cumulativeRatio[(recommendedLevel - 1) as HskLevel] >= 0.65
+    ) {
+      minRange = (recommendedLevel - 1) as HskLevel;
+    } else if (
+      recommendedLevel < 6 &&
+      cumulativeRatio[recommendedLevel] < 0.85
+    ) {
+      maxRange = (recommendedLevel + 1) as HskLevel;
+    }
+  }
+
+  const charsPerSecond =
+    totalSpokenSeconds >= 2
+      ? Number((totalHanziForRate / totalSpokenSeconds).toFixed(1))
+      : null;
+
+  let speechPace: "slow" | "normal" | "fast" | null = null;
+  if (charsPerSecond !== null) {
+    if (charsPerSecond < 2.5) speechPace = "slow";
+    else if (charsPerSecond <= 4.0) speechPace = "normal";
+    else speechPace = "fast";
+  }
+
+  return {
+    recommendedLevel,
+    suggestedRange: [minRange, maxRange],
+    totalWordTokens,
+    taggedWordTokens,
+    uniqueWordCount: uniqueWords.size,
+    countsByLevel,
+    percentByLevel,
+    cumulativeCoverage,
+    nonHskCount,
+    nonHskPercent,
+    charsPerSecond,
+    speechPace,
+  };
+}
+
+/**
+ * Estimates the recommended HSK 2.0 level (1–6) for a whole video
+ * based on token-frequency-weighted coverage (80% threshold).
+ */
+export function estimateVideoHskLevel(
+  captions: Array<{
+    tokens: CaptionToken[];
+    start_time?: number;
+    end_time?: number;
+  }>
+): HskLevel {
+  return analyzeVideoHsk(captions).recommendedLevel;
 }
 
 export interface ParsedSrtCaption {

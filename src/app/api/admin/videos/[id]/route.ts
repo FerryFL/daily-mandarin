@@ -87,17 +87,33 @@ export async function PUT(
       ? Math.min(MAX_CLIP_SECONDS, Math.round(Number(video.duration_seconds)))
       : null;
 
+  const hskLevel = Math.min(6, Math.max(1, Number(video.hsk_level) || 1));
+  const rawHskMax =
+    video.hsk_level_max != null && video.hsk_level_max !== ""
+      ? Number(video.hsk_level_max)
+      : null;
+  const hskLevelMax =
+    rawHskMax != null && Number.isFinite(rawHskMax) && rawHskMax > hskLevel
+      ? Math.min(6, Math.round(rawHskMax))
+      : null;
+
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
+
+    const seriesName =
+      typeof video.series === "string" && video.series.trim()
+        ? video.series.trim()
+        : null;
 
     await client.query(
       `update public.mandarin_videos
        set title = $1, slug = $2, description = $3, source_type = $4,
            video_url = $5, youtube_id = $6, thumbnail_url = $7,
-           hsk_level = $8, category = $9, duration_seconds = $10,
-           clip_start_seconds = $11, clip_end_seconds = $12, is_published = $13
-       where id = $14`,
+           hsk_level = $8, hsk_level_max = $9, category = $10, series = $11,
+           duration_seconds = $12, clip_start_seconds = $13,
+           clip_end_seconds = $14, is_published = $15
+       where id = $16`,
       [
         video.title,
         video.slug,
@@ -106,8 +122,10 @@ export async function PUT(
         video.video_url,
         video.youtube_id || null,
         video.thumbnail_url || null,
-        video.hsk_level || 1,
+        hskLevel,
+        hskLevelMax,
         video.category || "Drama",
+        seriesName,
         effectiveDuration,
         clipStart,
         clipEnd,

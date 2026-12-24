@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -33,7 +33,7 @@ import {
   MAX_CLIP_DURATION_SECONDS,
 } from "@/components/VideoCropper";
 import {
-  estimateVideoHskLevel,
+  analyzeVideoHsk,
   extractYoutubeId,
   parseSrtContent,
   parseTranslationSrt,
@@ -128,9 +128,32 @@ export function AdminVideoEditor({
   const [hskLevel, setHskLevel] = useState<HskLevel>(
     initialVideo?.hsk_level ?? 1
   );
+  const [hskLevelMax, setHskLevelMax] = useState<HskLevel | null>(
+    initialVideo?.hsk_level_max &&
+      initialVideo.hsk_level_max > (initialVideo?.hsk_level ?? 1)
+      ? initialVideo.hsk_level_max
+      : null
+  );
   const [category, setCategory] = useState(
     initialVideo?.category ?? prefill?.category ?? "Drama"
   );
+  const [series, setSeries] = useState(initialVideo?.series ?? "");
+  const [existingSeries, setExistingSeries] = useState<string[]>([]);
+
+  useEffect(() => {
+    fetch("/api/admin/videos")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!Array.isArray(json?.data)) return;
+        const set = new Set<string>();
+        for (const v of json.data as MandarinVideo[]) {
+          const s = v.series?.trim();
+          if (s) set.add(s);
+        }
+        setExistingSeries(Array.from(set).sort((a, b) => a.localeCompare(b)));
+      })
+      .catch(() => {});
+  }, []);
   const [durationSeconds, setDurationSeconds] = useState<string>(
     initialVideo?.duration_seconds ? String(initialVideo.duration_seconds) : ""
   );
@@ -247,6 +270,28 @@ export function AdminVideoEditor({
   );
   const hasHanziImported = captions.length > 0;
   const hasIdImported = translatedCount > 0;
+  const hskAnalysis = useMemo(() => analyzeVideoHsk(captions), [captions]);
+  const hskDisplayLabel =
+    hskLevelMax && hskLevelMax > hskLevel
+      ? `HSK ${hskLevel}–${hskLevelMax}`
+      : `HSK ${hskLevel}`;
+
+  const applySuggestedHsk = (
+    caps: Array<{
+      tokens: CaptionToken[];
+      start_time?: number;
+      end_time?: number;
+    }>
+  ) => {
+    const analysis = analyzeVideoHsk(caps);
+    const [minLvl, maxLvl] = analysis.suggestedRange;
+    setHskLevel(minLvl);
+    setHskLevelMax(maxLvl > minLvl ? maxLvl : null);
+    return {
+      analysis,
+      label: maxLvl > minLvl ? `HSK ${minLvl}–${maxLvl}` : `HSK ${minLvl}`,
+    };
+  };
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -330,8 +375,7 @@ export function AdminVideoEditor({
       });
     }
 
-    const recommendedHsk = estimateVideoHskLevel(mapped);
-    setHskLevel(recommendedHsk);
+    const { label: recommendedLabel } = applySuggestedHsk(mapped);
     setSections(nextSections);
     setCaptions(mapped);
     setSectionFilter("all");
@@ -342,7 +386,7 @@ export function AdminVideoEditor({
     }
     setStatusMsg({
       type: "success",
-      text: `SRT Hanzi berhasil di-import! ${mapped.length} kalimat, ${nextSections.length} section, & rekomendasi HSK ${recommendedHsk}.`,
+      text: `SRT Hanzi berhasil di-import! ${mapped.length} kalimat, ${nextSections.length} section, & rekomendasi ${recommendedLabel}.`,
     });
   };
 
@@ -474,7 +518,7 @@ export function AdminVideoEditor({
       setCaptions(json.captions ?? []);
       setSectionFilter("all");
       if (Array.isArray(json.captions) && json.captions.length > 0) {
-        setHskLevel(estimateVideoHskLevel(json.captions));
+        applySuggestedHsk(json.captions);
       }
       setStatusMsg({
         type: "success",
@@ -594,7 +638,7 @@ export function AdminVideoEditor({
 
       setCaptions(updatedCaptions);
       if (correctedHanzi && json.correctedCount > 0) {
-        setHskLevel(estimateVideoHskLevel(updatedCaptions));
+        applySuggestedHsk(updatedCaptions);
       }
       const isGemini = json.provider === "gemini";
       if (isGemini && json.usage) {
@@ -824,8 +868,7 @@ export function AdminVideoEditor({
       }
 
       if (nextCaptions.length > 0) {
-        const recHsk = estimateVideoHskLevel(nextCaptions);
-        setHskLevel(recHsk);
+        applySuggestedHsk(nextCaptions);
         if (!durationSeconds) {
           const lastEnd = nextCaptions[nextCaptions.length - 1].end_time;
           setDurationSeconds(String(Math.ceil(lastEnd)));
@@ -947,11 +990,10 @@ export function AdminVideoEditor({
         tokens: result.tokens,
       };
     });
-    const recommendedHsk = estimateVideoHskLevel(updated);
+    const { label: recommendedLabel } = applySuggestedHsk(updated);
     setCaptions(updated);
-    setHskLevel(recommendedHsk);
     toast.success(
-      `Semua ${updated.length} baris caption di-refresh (kamus 11.470 kata) & level video: HSK ${recommendedHsk}! Klik Simpan untuk menerapkan.`
+      `Semua ${updated.length} baris caption di-refresh (kamus 11.470 kata) & level video: ${recommendedLabel}! Klik Simpan untuk menerapkan.`
     );
   };
 
@@ -1046,7 +1088,10 @@ export function AdminVideoEditor({
         youtube_id: ytId,
         thumbnail_url: computedThumb,
         hsk_level: hskLevel,
+        hsk_level_max:
+          hskLevelMax && hskLevelMax > hskLevel ? hskLevelMax : null,
         category: category.trim() || "Drama",
+        series: series.trim() || null,
         duration_seconds: computedDuration ?? null,
         clip_start_seconds: clipStart,
         clip_end_seconds: clipEnd,
@@ -1114,7 +1159,7 @@ export function AdminVideoEditor({
             <h1 className="text-lg sm:text-xl font-extrabold text-stone-900 dark:text-stone-100">
               {mode === "create" ? "Tambah Video Baru 🎬" : "Edit Video & Caption ✏️"}
             </h1>
-            <HskBadge level={hskLevel} size="sm" />
+            <HskBadge level={hskLevel} maxLevel={hskLevelMax} size="sm" />
           </div>
         </div>
 
@@ -1168,22 +1213,56 @@ export function AdminVideoEditor({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-                Level HSK Video *
+                Level / Range HSK Video *
               </label>
-              <select
-                value={hskLevel}
-                onChange={(e) => setHskLevel(Number(e.target.value) as HskLevel)}
-                className={inputClass}
-              >
-                {[1, 2, 3, 4, 5, 6].map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    HSK {lvl}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <select
+                  value={hskLevel}
+                  onChange={(e) => {
+                    const nextMin = Number(e.target.value) as HskLevel;
+                    setHskLevel(nextMin);
+                    if (hskLevelMax !== null && hskLevelMax <= nextMin) {
+                      setHskLevelMax(null);
+                    }
+                  }}
+                  aria-label="HSK minimum"
+                  className={inputClass}
+                >
+                  {[1, 2, 3, 4, 5, 6].map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      HSK {lvl}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs font-bold text-stone-400 shrink-0">
+                  –
+                </span>
+                <select
+                  value={hskLevelMax ?? ""}
+                  onChange={(e) =>
+                    setHskLevelMax(
+                      e.target.value
+                        ? (Number(e.target.value) as HskLevel)
+                        : null
+                    )
+                  }
+                  disabled={hskLevel >= 6}
+                  aria-label="HSK maksimum (opsional)"
+                  className={`${inputClass} disabled:opacity-50`}
+                >
+                  <option value="">Tunggal</option>
+                  {[2, 3, 4, 5, 6]
+                    .filter((lvl) => lvl > hskLevel)
+                    .map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        HSK {lvl}
+                      </option>
+                    ))}
+                </select>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -1196,6 +1275,8 @@ export function AdminVideoEditor({
                 className={inputClass}
               >
                 <option value="Drama">Drama</option>
+                <option value="Animasi">Animasi</option>
+                <option value="Film">Film</option>
                 <option value="Vlog">Vlog</option>
                 <option value="Variety">Variety</option>
                 <option value="Podcast">Podcast</option>
@@ -1203,6 +1284,147 @@ export function AdminVideoEditor({
               </select>
             </div>
           </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
+              Nama Serial / Film{" "}
+              <span className="font-normal text-stone-400">(opsional — untuk filter di Home)</span>
+            </label>
+            <input
+              type="text"
+              list="existing-series-list"
+              value={series}
+              onChange={(e) => setSeries(e.target.value)}
+              placeholder="Contoh: Doraemon, Peppa Pig, Hidden Love..."
+              className={inputClass}
+            />
+            {existingSeries.length > 0 && (
+              <datalist id="existing-series-list">
+                {existingSeries.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            )}
+          </div>
+
+          {hskAnalysis.totalWordTokens > 0 && (
+            <div className="md:col-span-2 rounded-2xl border-2 border-amber-200/70 dark:border-[#343B54] bg-[#FFFBF2] dark:bg-[#1D2130] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-extrabold text-stone-800 dark:text-stone-100">
+                    Analisis HSK (berbasis frekuensi kata):
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-[#FF5A5F]">
+                    Rekomendasi HSK {hskAnalysis.recommendedLevel}
+                    {hskAnalysis.suggestedRange[0] !==
+                      hskAnalysis.suggestedRange[1] && (
+                      <span className="text-stone-500 dark:text-stone-400 font-semibold">
+                        (range HSK {hskAnalysis.suggestedRange[0]}–
+                        {hskAnalysis.suggestedRange[1]})
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                    · {hskAnalysis.cumulativeCoverage[hskAnalysis.recommendedLevel]}%
+                    ucapan masuk HSK 1–{hskAnalysis.recommendedLevel}
+                  </span>
+                </div>
+
+                {(hskLevel !== hskAnalysis.suggestedRange[0] ||
+                  (hskLevelMax ?? hskLevel) !==
+                    hskAnalysis.suggestedRange[1]) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const [minLvl, maxLvl] = hskAnalysis.suggestedRange;
+                      setHskLevel(minLvl);
+                      setHskLevelMax(maxLvl > minLvl ? maxLvl : null);
+                    }}
+                    className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#FF5A5F] hover:bg-rose-500 text-white transition-colors cursor-pointer"
+                  >
+                    Pakai{" "}
+                    {hskAnalysis.suggestedRange[0] !==
+                    hskAnalysis.suggestedRange[1]
+                      ? `HSK ${hskAnalysis.suggestedRange[0]}–${hskAnalysis.suggestedRange[1]}`
+                      : `HSK ${hskAnalysis.suggestedRange[0]}`}
+                  </button>
+                )}
+              </div>
+
+              {/* Stacked frequency distribution bar */}
+              <div className="h-2 w-full rounded-full overflow-hidden flex bg-stone-200 dark:bg-stone-700">
+                {(
+                  [
+                    { lvl: 1 as HskLevel, color: "bg-emerald-400" },
+                    { lvl: 2 as HskLevel, color: "bg-teal-500" },
+                    { lvl: 3 as HskLevel, color: "bg-amber-400" },
+                    { lvl: 4 as HskLevel, color: "bg-orange-500" },
+                    { lvl: 5 as HskLevel, color: "bg-rose-500" },
+                    { lvl: 6 as HskLevel, color: "bg-rose-800" },
+                  ] as const
+                ).map(({ lvl, color }) => {
+                  const pct = hskAnalysis.percentByLevel[lvl];
+                  if (pct <= 0) return null;
+                  return (
+                    <div
+                      key={lvl}
+                      style={{ width: `${pct}%` }}
+                      className={`${color} h-full`}
+                      title={`HSK ${lvl}: ${pct}% (${hskAnalysis.countsByLevel[lvl]} kata)`}
+                    />
+                  );
+                })}
+                {hskAnalysis.nonHskPercent > 0 && (
+                  <div
+                    style={{ width: `${hskAnalysis.nonHskPercent}%` }}
+                    className="bg-stone-400 dark:bg-stone-500 h-full"
+                    title={`Non-HSK: ${hskAnalysis.nonHskPercent}% (${hskAnalysis.nonHskCount} kata)`}
+                  />
+                )}
+              </div>
+
+              {/* Detailed breakdown pills & speech rate */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {([1, 2, 3, 4, 5, 6] as HskLevel[]).map((lvl) => {
+                    const pct = hskAnalysis.percentByLevel[lvl];
+                    if (pct === 0 && hskAnalysis.countsByLevel[lvl] === 0) {
+                      return null;
+                    }
+                    return (
+                      <span key={lvl} className="tabular-nums">
+                        <span className="font-bold">HSK {lvl}:</span> {pct}%
+                      </span>
+                    );
+                  })}
+                  {hskAnalysis.nonHskCount > 0 && (
+                    <span className="tabular-nums text-stone-400">
+                      <span className="font-bold">Non-HSK:</span>{" "}
+                      {hskAnalysis.nonHskPercent}%
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 text-stone-500 dark:text-stone-400 tabular-nums">
+                  <span>
+                    {hskAnalysis.totalWordTokens} token ({hskAnalysis.uniqueWordCount}{" "}
+                    unik)
+                  </span>
+                  {hskAnalysis.charsPerSecond !== null && (
+                    <span>
+                      · {hskAnalysis.charsPerSecond} hanzi/dtk (
+                      {hskAnalysis.speechPace === "slow"
+                        ? "Pelan"
+                        : hskAnalysis.speechPace === "normal"
+                        ? "Sedang"
+                        : "Cepat"}
+                      )
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
@@ -1636,7 +1858,7 @@ export function AdminVideoEditor({
               </div>
               <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
                 {hasHanziImported
-                  ? `${captions.length} kalimat · ${sections.length} section · HSK ${hskLevel}`
+                  ? `${captions.length} kalimat · ${sections.length} section · ${hskDisplayLabel}`
                   : "Upload file .SRT Hanzi atau klik Generate di atas."}
               </p>
             </div>
