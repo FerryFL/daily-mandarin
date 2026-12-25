@@ -87,6 +87,7 @@ create table if not exists public.mandarin_videos (
   clip_start_seconds numeric(10, 3) not null default 0,
   clip_end_seconds numeric(10, 3),
   is_published boolean not null default true,
+  is_demo boolean not null default false,
   created_by text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -100,6 +101,8 @@ alter table public.mandarin_videos add constraint mandarin_videos_hsk_level_chec
 alter table public.mandarin_videos drop constraint if exists mandarin_videos_hsk_level_max_check;
 alter table public.mandarin_videos add constraint mandarin_videos_hsk_level_max_check check (hsk_level_max between 1 and 7);
 alter table public.mandarin_videos add column if not exists series text;
+alter table public.mandarin_videos add column if not exists is_demo boolean not null default false;
+create unique index if not exists idx_mandarin_videos_single_demo on public.mandarin_videos (is_demo) where is_demo = true;
 
 -- If upgrading from previous uuid created_by column, convert safely to text
 do $$
@@ -306,6 +309,34 @@ create index if not exists idx_mandarin_user_follows_follower
   on public.mandarin_user_follows(follower_id, created_at desc);
 create index if not exists idx_mandarin_user_follows_following
   on public.mandarin_user_follows(following_id, created_at desc);
+
+-- ============================================================================
+-- 6. Video & Caption Feedback
+-- ============================================================================
+create table if not exists public.mandarin_video_feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id text references public.mandarin_user(id) on delete set null,
+  user_name text,
+  user_email text,
+  video_id uuid references public.mandarin_videos(id) on delete set null,
+  video_title text,
+  category text not null default 'caption' check (category in ('caption', 'translation', 'timing', 'other')),
+  timestamp_note text,
+  message text not null,
+  status text not null default 'open' check (status in ('open', 'resolved')),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_mandarin_video_feedback_status
+  on public.mandarin_video_feedback(status, created_at desc);
+
+-- ============================================================================
+-- 7. App Settings (Key-Value for Admin Config)
+-- ============================================================================
+create table if not exists public.mandarin_app_settings (
+  key text primary key,
+  value text,
+  updated_at timestamptz not null default now()
+);
 `;
 
 async function main() {

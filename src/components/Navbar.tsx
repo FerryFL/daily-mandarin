@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sun,
+  Trophy,
   User,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -80,7 +81,8 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#F8F7F5]/90 dark:bg-[#1E2230]/92 backdrop-blur-md border-b-2 border-stone-200 dark:border-[#343B54]">
+      {/* Mobile-only Top Header (hidden on desktop since everything lives in the right sidebar) */}
+      <header className="md:hidden sticky top-0 z-40 bg-[#F8F7F5]/90 dark:bg-[#1E2230]/92 backdrop-blur-md border-b-2 border-stone-200 dark:border-[#343B54]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center gap-2.5 group">
@@ -97,8 +99,22 @@ export function Navbar() {
             </div>
           </Link>
 
-          {/* Right Side: Streak & Gems + Mobile-only Account / Login */}
+          {/* Right Side: Streak & Gems + Mobile Trophy + Mobile-only Account / Login */}
           <div className="flex items-center gap-2">
+            {/* Mobile-only Leaderboard Trophy Shortcut */}
+            <Link
+              href="/leaderboard"
+              aria-label={t.navLeaderboard}
+              title={t.navLeaderboard}
+              className={`md:hidden p-2 rounded-2xl border-2 transition-colors ${
+                isRouteActive("/leaderboard")
+                  ? "bg-amber-50 dark:bg-amber-950/50 border-amber-400 text-amber-600 dark:text-amber-300"
+                  : "border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-amber-500 hover:border-amber-400"
+              }`}
+            >
+              <Trophy className="w-4 h-4" />
+            </Link>
+
             {/* Streak & Gems (only shown when logged in) */}
             <StreakMenu />
 
@@ -233,12 +249,32 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* Desktop Always-Visible Right Sidebar (no toggle needed) */}
+      {/* Desktop Always-Visible Full-Height Right Sidebar (Logo + Streak/Gems + Nav + Account) */}
       <aside
         aria-label="Navigasi desktop"
-        className="hidden md:flex fixed top-16 right-0 bottom-0 w-72 lg:w-80 z-30 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-l-2 border-stone-200 dark:border-[#343B54] flex-col justify-between"
+        className="hidden md:flex fixed top-0 right-0 bottom-0 w-72 lg:w-80 z-30 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-l-2 border-stone-200 dark:border-[#343B54] flex-col justify-between"
       >
-        <div className="p-3.5 overflow-y-auto">
+        {/* Sidebar Top: Brand Logo + Streak & Gems */}
+        <div className="p-4 border-b border-stone-200 dark:border-[#343B54] space-y-3.5 shrink-0">
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center font-extrabold text-xl hanzi-font shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all shrink-0">
+              中
+            </span>
+            <div className="leading-tight min-w-0">
+              <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-base block truncate">
+                Kawan Mandarin
+              </span>
+              <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400 block truncate">
+                {t.tagline}
+              </span>
+            </div>
+          </Link>
+
+          <StreakMenu fullWidth />
+        </div>
+
+        {/* Sidebar Middle: Scrollable Navigation */}
+        <div className="p-3.5 flex-1 overflow-y-auto">
           <nav className="space-y-1">
             <Link href="/" className={sidebarLinkClass("/")}>
               <Home className="w-4 h-4 shrink-0" />
@@ -262,6 +298,13 @@ export function Navbar() {
             <Link href="/bookmarks" className={sidebarLinkClass("/bookmarks")}>
               <Bookmark className="w-4 h-4 shrink-0" />
               {t.navBookmarks}
+            </Link>
+            <Link
+              href="/leaderboard"
+              className={sidebarLinkClass("/leaderboard")}
+            >
+              <Trophy className="w-4 h-4 shrink-0" />
+              {t.navLeaderboard}
             </Link>
             <Link href="/shop" className={sidebarLinkClass("/shop")}>
               <ShoppingBag className="w-4 h-4 shrink-0" />

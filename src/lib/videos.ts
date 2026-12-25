@@ -16,25 +16,57 @@ export interface VideoDetailBundle {
   captions: MandarinCaption[];
 }
 
+const naturalTitleCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 export async function getPublishedVideosCached(): Promise<MandarinVideo[]> {
   const rows = await dbQuery<MandarinVideo>(
     `select * from public.mandarin_videos
      where is_published = true
-     order by created_at desc`
+     order by lower(title) asc, created_at asc`
   );
-  return rows.map((v) => ({
-    ...v,
-    series: v.series?.trim() || null,
-    hsk_level: Number(v.hsk_level) as MandarinVideo["hsk_level"],
-    hsk_level_max:
-      v.hsk_level_max != null
-        ? (Number(v.hsk_level_max) as MandarinVideo["hsk_level"])
-        : null,
-    clip_start_seconds:
-      v.clip_start_seconds != null ? Number(v.clip_start_seconds) : 0,
-    clip_end_seconds:
-      v.clip_end_seconds != null ? Number(v.clip_end_seconds) : null,
-  }));
+  return rows
+    .map((v) => ({
+      ...v,
+      series: v.series?.trim() || null,
+      hsk_level: Number(v.hsk_level) as MandarinVideo["hsk_level"],
+      hsk_level_max:
+        v.hsk_level_max != null
+          ? (Number(v.hsk_level_max) as MandarinVideo["hsk_level"])
+          : null,
+      clip_start_seconds:
+        v.clip_start_seconds != null ? Number(v.clip_start_seconds) : 0,
+      clip_end_seconds:
+        v.clip_end_seconds != null ? Number(v.clip_end_seconds) : null,
+      is_demo: Boolean(v.is_demo),
+    }))
+    .sort((a, b) => naturalTitleCollator.compare(a.title, b.title));
+}
+
+export async function getDemoVideoId(): Promise<string | null> {
+  const rows = await dbQuery<{ id: string }>(
+    `select id from public.mandarin_videos
+     where is_published = true
+     order by is_demo desc, created_at desc
+     limit 1`
+  );
+  return rows[0]?.id ?? null;
+}
+
+export async function getDefaultHomeSeries(): Promise<string | null> {
+  try {
+    const rows = await dbQuery<{ value: string | null }>(
+      `select value from public.mandarin_app_settings
+       where key = 'default_home_series'
+       limit 1`
+    );
+    const val = rows[0]?.value?.trim();
+    return val ? val : null;
+  } catch {
+    return null;
+  }
 }
 
 async function fetchVideoDetailSingleQuery(
@@ -88,6 +120,7 @@ async function fetchVideoDetailSingleQuery(
       rawVideo.clip_end_seconds != null
         ? Number(rawVideo.clip_end_seconds)
         : null,
+    is_demo: Boolean(rawVideo.is_demo),
   };
 
   const sections: MandarinSection[] = (rows[0].sections ?? []).map((s) => ({

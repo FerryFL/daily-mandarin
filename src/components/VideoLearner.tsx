@@ -3,6 +3,7 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   Bookmark,
   BookmarkCheck,
@@ -21,6 +22,7 @@ import {
 } from "@/components/HybridVideoPlayer";
 import { WordDetailModal } from "@/components/WordDetailModal";
 import { HskBadge } from "@/components/HskBadge";
+import { HorizontalScrollStrip } from "@/components/HorizontalScrollStrip";
 import { useAuth } from "@/components/AuthProvider";
 import { useGamification } from "@/components/GamificationProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -55,7 +57,8 @@ export function VideoLearner({
 }: VideoLearnerProps) {
   const { user } = useAuth();
   const { recordActivity } = useGamification();
-  const { hskVersion, t } = usePreferences();
+  const { hskVersion, lang, t } = usePreferences();
+  const isEn = lang === "en";
   const toast = useToast();
   const playerRef = useRef<HybridPlayerHandle | null>(null);
   const isPlayingRef = useRef(false);
@@ -758,7 +761,7 @@ export function VideoLearner({
                   Geser →
                 </span>
               </div>
-              <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
+              <HorizontalScrollStrip scrollClassName="flex flex-nowrap items-center gap-2 pb-1">
                 {sections.map((sec, idx) => {
                   const isActive = idx === selectedSectionIdx;
                   return (
@@ -783,7 +786,7 @@ export function VideoLearner({
                     </button>
                   );
                 })}
-              </div>
+              </HorizontalScrollStrip>
             </div>
           )}
 
@@ -953,6 +956,26 @@ export function VideoLearner({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Caption Accuracy Reminder & Feedback Link */}
+      <div className="mt-5 mb-28 lg:mb-6 rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 px-4 py-3 flex items-start sm:items-center gap-2.5 text-xs text-stone-600 dark:text-stone-300">
+        <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5 sm:mt-0" />
+        <p className="leading-relaxed">
+          {isEn
+            ? "Captions & translations are auto-generated and may contain mistakes. Spot an error? "
+            : "Caption & terjemahan dibuat otomatis sehingga mungkin ada yang kurang tepat. Ada koreksi? "}
+          <Link
+            href={`/feedback?videoId=${encodeURIComponent(
+              video.id
+            )}&videoTitle=${encodeURIComponent(
+              video.title
+            )}&videoSlug=${encodeURIComponent(video.slug || video.id)}`}
+            className="font-extrabold text-[#FF5A5F] hover:underline whitespace-nowrap"
+          >
+            {isEn ? "Send feedback here →" : "Kirim feedback di sini →"}
+          </Link>
+        </p>
       </div>
 
       {/* Mobile Sticky Bottom Music-Player Dock */}

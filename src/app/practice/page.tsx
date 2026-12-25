@@ -29,6 +29,7 @@ import { useToast } from "@/components/ToastProvider";
 import { CelebrationSplash } from "@/components/CelebrationSplash";
 import { MandarinMascot } from "@/components/MandarinMascot";
 import { HskBadge } from "@/components/HskBadge";
+import { HorizontalScrollStrip } from "@/components/HorizontalScrollStrip";
 import { WordDetailModal } from "@/components/WordDetailModal";
 import {
   FILL_BLANK_STAGES,
@@ -220,11 +221,15 @@ export default function PracticePage() {
       .catch(() => {});
   }, [user, authLoading]);
 
+  const isGuest = !authLoading && !user;
+
   useEffect(() => {
-    if (hskVersion === "2.0" && selectedHsk === 7) {
+    if (isGuest && selectedHsk !== 1) {
+      setSelectedHsk(1);
+    } else if (hskVersion === "2.0" && selectedHsk === 7) {
       setSelectedHsk(6);
     }
-  }, [hskVersion, selectedHsk]);
+  }, [hskVersion, selectedHsk, isGuest]);
 
   const unitsForHsk = useMemo(
     () => getUnitsByHsk(selectedHsk),
@@ -253,11 +258,12 @@ export default function PracticePage() {
 
   const isStageUnlocked = useCallback(
     (hsk: HskLevel, stageNum: number): boolean => {
+      if (!user) return hsk === 1 && stageNum === 1;
       if (stageNum <= 1) return true;
       const prev = progressMap[`${hsk}-${stageNum - 1}`];
       return Boolean(prev?.completed);
     },
-    [progressMap]
+    [progressMap, user]
   );
 
   const speak = useCallback(
@@ -270,6 +276,12 @@ export default function PracticePage() {
 
   const startStage = useCallback(
     (stage: FillBlankStage) => {
+      if (!user && (stage.hskLevel !== 1 || stage.stageNumber !== 1)) {
+        toast.info(
+          "Mode tamu hanya bisa mencoba HSK 1 Level 1 Sub-level 1. Masuk dengan Google untuk lanjut!"
+        );
+        return;
+      }
       clearPendingAudio();
       const shuffledQuestions = shuffleArray(stage.questions);
       const randomizedStage: FillBlankStage = {
@@ -289,7 +301,7 @@ export default function PracticePage() {
       savingResultRef.current = false;
       setSavingResult(false);
     },
-    [clearPendingAudio]
+    [clearPendingAudio, user, toast]
   );
 
   const exitStage = () => {
@@ -765,7 +777,15 @@ export default function PracticePage() {
 
             {/* Action Buttons */}
             <div className="space-y-2.5 pt-1">
-              {result.passed && nextStage ? (
+              {result.passed && !user ? (
+                <Link
+                  href="/login"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-[#FF5A5F] hover:bg-rose-500 text-white text-sm font-extrabold border-b-4 border-rose-800 active:border-b-0 active:translate-y-0.5 transition-all shadow-md"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Masuk untuk Lanjut Level Berikutnya</span>
+                </Link>
+              ) : result.passed && nextStage ? (
                 <button
                   type="button"
                   onClick={() => startStage(nextStage)}
@@ -786,7 +806,7 @@ export default function PracticePage() {
               )}
 
               <div className="flex items-center gap-2.5">
-                {result.passed && nextStage && (
+                {result.passed && (nextStage || !user) && (
                   <button
                     type="button"
                     onClick={() => startStage(activeStage)}
@@ -1349,9 +1369,8 @@ export default function PracticePage() {
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
             <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
             <span>
-              Kamu bisa langsung coba Level 1! Masuk dengan Google untuk
-              menyimpan progres, membuka level berikutnya, dan dapat Streak +
-              Gems.
+              Coba gratis di <strong>HSK 1 Level 1</strong>. Masuk untuk buka
+              semua level, simpan progres, &amp; dapat Gems.
             </span>
           </div>
           <Link
@@ -1365,41 +1384,58 @@ export default function PracticePage() {
       )}
 
       {/* HSK Level Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <HorizontalScrollStrip
+        scrollClassName="flex items-center gap-2 pb-1"
+        fadeBgClass="from-[#F8F7F5] dark:from-[#1E2230]"
+      >
         {hskLevels.map((lvl) => {
           const lvlStages = getStagesByHsk(lvl);
           const doneCount = lvlStages.filter(
             (s) => progressMap[`${lvl}-${s.stageNumber}`]?.completed
           ).length;
           const active = selectedHsk === lvl;
+          const isLockedForGuest = isGuest && lvl > 1;
 
           return (
             <button
               key={lvl}
               type="button"
-              onClick={() => setSelectedHsk(lvl)}
+              onClick={() => {
+                if (isLockedForGuest) {
+                  toast.info(
+                    "Masuk dengan Google untuk membuka latihan HSK 2 ke atas!"
+                  );
+                  return;
+                }
+                setSelectedHsk(lvl);
+              }}
               className={`shrink-0 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer flex items-center gap-2 ${
                 active
                   ? "bg-[#FF5A5F] text-white border-rose-700 border-b-4 shadow-sm"
+                  : isLockedForGuest
+                  ? "bg-stone-100/90 dark:bg-[#1D2130] text-stone-400 dark:text-stone-500 border-stone-200 dark:border-[#343B54] hover:border-amber-400/70"
                   : "bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/50"
               }`}
             >
+              {isLockedForGuest && <Lock className="w-3.5 h-3.5 shrink-0" />}
               <span>{formatHskLevelLabel(lvl)}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-lg text-[10px] tabular-nums ${
-                  active
-                    ? "bg-white/20 text-white"
-                    : doneCount === lvlStages.length
-                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                    : "bg-stone-100 dark:bg-[#1D2130] text-stone-500 dark:text-stone-400"
-                }`}
-              >
-                {doneCount}/{lvlStages.length}
-              </span>
+              {!isLockedForGuest && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-lg text-[10px] tabular-nums ${
+                    active
+                      ? "bg-white/20 text-white"
+                      : doneCount === lvlStages.length
+                      ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                      : "bg-stone-100 dark:bg-[#1D2130] text-stone-500 dark:text-stone-400"
+                  }`}
+                >
+                  {doneCount}/{lvlStages.length}
+                </span>
+              )}
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollStrip>
 
       {/* Duolingo-Style Levels (Units) & Winding Circular Sub-Level Path */}
       {loadingProgress ? (
@@ -1576,6 +1612,14 @@ export default function PracticePage() {
                                 </span>
                                 <ArrowRight className="w-4 h-4" />
                               </button>
+                            ) : isGuest ? (
+                              <Link
+                                href="/login"
+                                className="w-full py-2.5 px-4 rounded-2xl bg-[#FF5A5F] hover:bg-rose-500 text-white text-xs font-extrabold border-b-4 border-rose-800 active:border-b-0 active:translate-y-0.5 transition-all flex items-center justify-center gap-1.5"
+                              >
+                                <LogIn className="w-3.5 h-3.5" />
+                                Masuk untuk Membuka Level Ini
+                              </Link>
                             ) : (
                               <div className="w-full py-2.5 px-4 rounded-2xl bg-stone-100 dark:bg-[#1D2130] text-stone-500 dark:text-stone-400 text-xs font-extrabold text-center flex items-center justify-center gap-1.5">
                                 <Lock className="w-3.5 h-3.5" />
@@ -1591,6 +1635,21 @@ export default function PracticePage() {
               </section>
             );
           })}
+
+          {/* Coming Soon Teaser */}
+          <div className="max-w-md mx-auto pt-2">
+            <div className="rounded-3xl border-2 border-dashed border-stone-200 dark:border-[#343B54] bg-stone-50/70 dark:bg-[#1D2130]/60 px-5 py-5 text-center space-y-1.5">
+              <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-500 flex items-center justify-center">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-extrabold text-stone-800 dark:text-stone-100">
+                Level selanjutnya segera hadir!
+              </p>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Materi &amp; soal baru sedang kami siapkan.
+              </p>
+            </div>
+          </div>
         </div>
       )}
     </div>

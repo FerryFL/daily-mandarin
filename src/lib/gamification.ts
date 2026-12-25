@@ -5,7 +5,7 @@ export type LogActivityType = ActivityType | "freeze";
 export type StreakStatus =
   | "active_today"
   | "pending_today"
-  | "grace_period"
+  | "frozen"
   | "inactive";
 
 export const STREAK_FREEZE_COST = 120;
@@ -45,6 +45,7 @@ export interface GamificationSummary {
   today: string;
   timezone: string;
   freeze_used_count: number;
+  freeze_gems_spent: number;
   recent_days: RecentDayItem[];
   today_activities: ActivityType[];
 }
@@ -54,6 +55,7 @@ export interface ActivityDelta {
   gemsEarned: number;
   milestoneBonus: number;
   freezeUsedCount: number;
+  freezeGemsSpent: number;
 }
 
 interface GamificationRow {
@@ -149,56 +151,86 @@ async function ensureGamificationRow(
 }
 
 /**
- * Evaluates whether the user's streak has expired (>= 2 full missed days, i.e. gap >= 3)
- * and automatically consumes Streak Freeze(s) if available, or resets the streak to 0.
+ * Evaluates whether the user's streak has expired (>= 1 full missed day after 00:00 local time, i.e. gap >= 2)
+ * and automatically consumes Streak Freeze(s) (or auto-buys with Gems at STREAK_FREEZE_COST each) if affordable,
+ * or resets the streak to 0.
  */
 async function evaluateStreakState(
   row: GamificationRow,
   today: string
-): Promise<{ row: GamificationRow; freezeUsedCount: number }> {
+): Promise<{
+  row: GamificationRow;
+  freezeUsedCount: number;
+  freezeGemsSpent: number;
+}> {
   const lastDate = normalizeDateField(row.last_activity_date);
   if (!lastDate || row.current_streak <= 0) {
-    return { row, freezeUsedCount: 0 };
+    return { row, freezeUsedCount: 0, freezeGemsSpent: 0 };
   }
 
   const gap = diffDays(lastDate, today);
   // gap <= 0: active today
-  // gap === 1: active yesterday (normal pending today)
-  // gap === 2: missed 1 full day (grace period, streak NOT reset yet!)
-  if (gap <= 2) {
-    return { row, freezeUsedCount: 0 };
+  // gap === 1: active yesterday (pending today until 23:59 local time)
+  if (gap <= 1) {
+    return { row, freezeUsedCount: 0, freezeGemsSpent: 0 };
   }
 
-  // gap >= 3: missed 2+ full days -> grace period expired!
-  // 1 freeze covers the 2-day miss (gap === 3 -> 1 freeze needed; gap === 4 -> 2 freezes needed)
-  const freezesNeeded = gap - 2;
+  // gap >= 2: missed (gap - 1) full day(s) -> requires 1 Streak Freeze per missed day
+  const freezesNeeded = gap - 1;
+  const inventoryToUse = Math.min(row.streak_freezes, freezesNeeded);
+  const missingFreezes = freezesNeeded - inventoryToUse;
+  const gemsNeeded = missingFreezes * STREAK_FREEZE_COST;
 
-  if (row.streak_freezes >= freezesNeeded) {
-    const remainingFreezes = row.streak_freezes - freezesNeeded;
+  if (row.gems >= gemsNeeded) {
+    const remainingFreezes = row.streak_freezes - inventoryToUse;
     const yesterday = addDays(today, -1);
 
-    // Log freeze days so the 7-day calendar shows ❄️ clearly
-    for (let i = freezesNeeded; i >= 1; i--) {
-      const freezeDate = addDays(today, -i);
-      await dbQuery(
-        `insert into public.mandarin_activity_logs (user_id, activity_date, activity_type, gems_earned, meta)
-         values ($1, $2::date, 'freeze', 0, '{"auto": true}'::jsonb)`,
-        [row.user_id, freezeDate]
-      );
-    }
-
+    // Atomic update first to prevent concurrent double-deduction
     const updated = await dbQuery<GamificationRow>(
       `update public.mandarin_user_gamification
        set streak_freezes = $1,
-           last_activity_date = $2::date
-       where user_id = $3
+           gems = gems - $2,
+           last_activity_date = $3::date
+       where user_id = $4
+         and last_activity_date = $5::date
+         and gems >= $2
        returning user_id, current_streak, longest_streak, last_activity_date::text as last_activity_date, gems, streak_freezes, timezone`,
-      [remainingFreezes, yesterday, row.user_id]
+      [remainingFreezes, gemsNeeded, yesterday, row.user_id, lastDate]
     );
-    return { row: updated[0], freezeUsedCount: freezesNeeded };
+
+    if (updated.length > 0) {
+      // Log freeze days so the 7-day calendar shows ❄️ clearly
+      for (let i = freezesNeeded; i >= 1; i--) {
+        const freezeDate = addDays(today, -i);
+        const autoBought = i <= missingFreezes;
+        await dbQuery(
+          `insert into public.mandarin_activity_logs (user_id, activity_date, activity_type, gems_earned, meta)
+           values ($1, $2::date, 'freeze', 0, $3::jsonb)`,
+          [
+            row.user_id,
+            freezeDate,
+            JSON.stringify({
+              auto: true,
+              auto_bought: autoBought,
+              gems_spent: autoBought ? STREAK_FREEZE_COST : 0,
+            }),
+          ]
+        );
+      }
+
+      return {
+        row: updated[0],
+        freezeUsedCount: freezesNeeded,
+        freezeGemsSpent: gemsNeeded,
+      };
+    }
+
+    // Another concurrent request already updated this row; re-read fresh row
+    const fresh = await ensureGamificationRow(row.user_id, row.timezone);
+    return { row: fresh, freezeUsedCount: 0, freezeGemsSpent: 0 };
   }
 
-  // Not enough streak freezes -> reset streak to 0
+  // Not enough streak freezes or gems -> reset streak to 0
   const reset = await dbQuery<GamificationRow>(
     `update public.mandarin_user_gamification
      set current_streak = 0
@@ -206,7 +238,7 @@ async function evaluateStreakState(
      returning user_id, current_streak, longest_streak, last_activity_date::text as last_activity_date, gems, streak_freezes, timezone`,
     [row.user_id]
   );
-  return { row: reset[0], freezeUsedCount: 0 };
+  return { row: reset[0], freezeUsedCount: 0, freezeGemsSpent: 0 };
 }
 
 function computeStatus(row: GamificationRow, today: string): StreakStatus {
@@ -216,14 +248,14 @@ function computeStatus(row: GamificationRow, today: string): StreakStatus {
   const gap = diffDays(lastDate, today);
   if (gap <= 0) return "active_today";
   if (gap === 1) return "pending_today";
-  if (gap === 2) return "grace_period";
   return "inactive";
 }
 
 async function buildSummary(
   row: GamificationRow,
   today: string,
-  freezeUsedCount: number
+  freezeUsedCount: number,
+  freezeGemsSpent: number
 ): Promise<GamificationSummary> {
   const startDate = addDays(today, -6);
 
@@ -273,6 +305,13 @@ async function buildSummary(
     (t): t is ActivityType => t !== "freeze"
   );
 
+  let status = computeStatus(row, today);
+  const yesterday = addDays(today, -1);
+  const yesterdayItem = recent_days.find((d) => d.date === yesterday);
+  if (status === "pending_today" && yesterdayItem?.state === "freeze") {
+    status = "frozen";
+  }
+
   return {
     current_streak: Number(row.current_streak) || 0,
     longest_streak: Number(row.longest_streak) || 0,
@@ -280,11 +319,12 @@ async function buildSummary(
     streak_freezes: Number(row.streak_freezes) || 0,
     max_freezes: MAX_STREAK_FREEZES,
     freeze_cost: STREAK_FREEZE_COST,
-    status: computeStatus(row, today),
+    status,
     last_activity_date: normalizeDateField(row.last_activity_date),
     today,
     timezone: row.timezone || DEFAULT_TIMEZONE,
     freeze_used_count: freezeUsedCount,
+    freeze_gems_spent: freezeGemsSpent,
     recent_days,
     today_activities,
   };
@@ -296,8 +336,11 @@ export async function getGamificationSummary(
 ): Promise<GamificationSummary> {
   const initial = await ensureGamificationRow(userId, preferredTimezone);
   const today = getLocalDateString(new Date(), initial.timezone);
-  const { row, freezeUsedCount } = await evaluateStreakState(initial, today);
-  return buildSummary(row, today, freezeUsedCount);
+  const { row, freezeUsedCount, freezeGemsSpent } = await evaluateStreakState(
+    initial,
+    today
+  );
+  return buildSummary(row, today, freezeUsedCount, freezeGemsSpent);
 }
 
 export async function recordUserActivity(
@@ -309,10 +352,8 @@ export async function recordUserActivity(
 ): Promise<{ summary: GamificationSummary; delta: ActivityDelta }> {
   const initial = await ensureGamificationRow(userId, preferredTimezone);
   const today = getLocalDateString(new Date(), initial.timezone);
-  const { row: synced, freezeUsedCount } = await evaluateStreakState(
-    initial,
-    today
-  );
+  const { row: synced, freezeUsedCount, freezeGemsSpent } =
+    await evaluateStreakState(initial, today);
 
   // Check if user already did a real learning activity today
   const existingTodayLogs = await dbQuery<{
@@ -377,7 +418,12 @@ export async function recordUserActivity(
     [nextStreak, nextLongest, today, totalGemsEarned, userId]
   );
 
-  const summary = await buildSummary(updatedRows[0], today, freezeUsedCount);
+  const summary = await buildSummary(
+    updatedRows[0],
+    today,
+    freezeUsedCount,
+    freezeGemsSpent
+  );
 
   return {
     summary,
@@ -386,6 +432,7 @@ export async function recordUserActivity(
       gemsEarned: baseGems,
       milestoneBonus,
       freezeUsedCount,
+      freezeGemsSpent,
     },
   };
 }
@@ -399,10 +446,8 @@ export async function buyStreakFreeze(
 > {
   const initial = await ensureGamificationRow(userId, preferredTimezone);
   const today = getLocalDateString(new Date(), initial.timezone);
-  const { row: synced, freezeUsedCount } = await evaluateStreakState(
-    initial,
-    today
-  );
+  const { row: synced, freezeUsedCount, freezeGemsSpent } =
+    await evaluateStreakState(initial, today);
 
   if (synced.streak_freezes >= MAX_STREAK_FREEZES) {
     return {
@@ -440,6 +485,11 @@ export async function buyStreakFreeze(
     };
   }
 
-  const summary = await buildSummary(updated[0], today, freezeUsedCount);
+  const summary = await buildSummary(
+    updated[0],
+    today,
+    freezeUsedCount,
+    freezeGemsSpent
+  );
   return { ok: true, summary };
 }

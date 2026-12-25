@@ -12,12 +12,17 @@ import {
   Eye,
   EyeOff,
   Inbox,
+  Layers,
   CheckCircle2,
   XCircle,
   Sparkles,
   Download,
   Youtube,
   Clock,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquareHeart,
+  Clapperboard,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -29,13 +34,33 @@ import type {
   VideoRequestStatus,
 } from "@/types/mandarin";
 
+const ADMIN_VIDEOS_PER_PAGE = 10;
+
+interface AdminFeedbackItem {
+  id: string;
+  user_id: string | null;
+  user_name: string | null;
+  user_email: string | null;
+  video_id: string | null;
+  video_title: string | null;
+  category: "caption" | "translation" | "timing" | "other";
+  timestamp_note: string | null;
+  message: string;
+  status: "open" | "resolved";
+  created_at: string;
+}
+
 export default function AdminDashboardPage() {
   const { user, isAdmin, loading: authLoading } = useAuth();
   const { t } = usePreferences();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<"videos" | "requests">("videos");
+  const [activeTab, setActiveTab] = useState<"videos" | "requests" | "feedback">("videos");
   const [videos, setVideos] = useState<MandarinVideo[]>([]);
   const [requests, setRequests] = useState<MandarinVideoRequest[]>([]);
+  const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>([]);
+  const [defaultHomeSeries, setDefaultHomeSeries] = useState<string>("");
+  const [savingDefaultSeries, setSavingDefaultSeries] = useState(false);
+  const [videoPage, setVideoPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -52,10 +77,18 @@ export default function AdminDashboardPage() {
       fetch("/api/requests")
         .then((r) => (r.ok ? r.json() : { data: [] }))
         .catch(() => ({ data: [] })),
+      fetch("/api/feedback")
+        .then((r) => (r.ok ? r.json() : { data: [] }))
+        .catch(() => ({ data: [] })),
+      fetch("/api/admin/settings")
+        .then((r) => (r.ok ? r.json() : { default_home_series: null }))
+        .catch(() => ({ default_home_series: null })),
     ])
-      .then(([vidJson, reqJson]) => {
+      .then(([vidJson, reqJson, fbJson, settingsJson]) => {
         if (Array.isArray(vidJson.data)) setVideos(vidJson.data);
         if (Array.isArray(reqJson.data)) setRequests(reqJson.data);
+        if (Array.isArray(fbJson.data)) setFeedbacks(fbJson.data);
+        setDefaultHomeSeries(settingsJson?.default_home_series || "");
       })
       .finally(() => setLoading(false));
   }, [authLoading, isAdmin]);
@@ -63,6 +96,52 @@ export default function AdminDashboardPage() {
   const pendingRequestCount = requests.filter(
     (r) => r.status === "pending"
   ).length;
+  const openFeedbackCount = feedbacks.filter((f) => f.status === "open").length;
+
+  const availableSeries = Array.from(
+    new Set(
+      videos
+        .map((v) => v.series?.trim())
+        .filter((s): s is string => Boolean(s))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const handleChangeDefaultSeries = async (nextSeries: string) => {
+    setSavingDefaultSeries(true);
+    setDefaultHomeSeries(nextSeries);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          default_home_series: nextSeries || null,
+        }),
+      });
+      if (res.ok) {
+        toast.success(
+          nextSeries
+            ? `Filter default Home diubah ke "${nextSeries}"!`
+            : "Filter default Home diubah ke Semua."
+        );
+      } else {
+        toast.error("Gagal menyimpan filter default Home.");
+      }
+    } catch {
+      toast.error("Gagal menyimpan filter default Home.");
+    } finally {
+      setSavingDefaultSeries(false);
+    }
+  };
+
+  const totalVideoPages = Math.max(
+    1,
+    Math.ceil(videos.length / ADMIN_VIDEOS_PER_PAGE)
+  );
+  const safeVideoPage = Math.min(videoPage, totalVideoPages);
+  const paginatedVideos = videos.slice(
+    (safeVideoPage - 1) * ADMIN_VIDEOS_PER_PAGE,
+    safeVideoPage * ADMIN_VIDEOS_PER_PAGE
+  );
 
   const handleTogglePublish = async (video: MandarinVideo) => {
     const nextVal = !video.is_published;
@@ -85,6 +164,31 @@ export default function AdminDashboardPage() {
       );
     } else {
       toast.error("Gagal mengubah status publikasi video.");
+    }
+  };
+
+  const handleToggleDemo = async (video: MandarinVideo) => {
+    const nextVal = !video.is_demo;
+    const res = await fetch(`/api/admin/videos/${video.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_demo: nextVal }),
+    });
+
+    if (res.ok) {
+      setVideos((prev) =>
+        prev.map((v) => ({
+          ...v,
+          is_demo: v.id === video.id ? nextVal : nextVal ? false : v.is_demo,
+        }))
+      );
+      toast.success(
+        nextVal
+          ? `"${video.title}" dipilih sebagai video Demo untuk pengunjung!`
+          : `Status Demo pada "${video.title}" dihapus.`
+      );
+    } else {
+      toast.error("Gagal mengubah video Demo.");
     }
   };
 
@@ -148,6 +252,39 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleToggleFeedbackStatus = async (item: AdminFeedbackItem) => {
+    const nextStatus = item.status === "open" ? "resolved" : "open";
+    const res = await fetch(`/api/feedback/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (res.ok) {
+      setFeedbacks((prev) =>
+        prev.map((f) => (f.id === item.id ? { ...f, status: nextStatus } : f))
+      );
+      toast.success(
+        nextStatus === "resolved"
+          ? "Feedback ditandai selesai."
+          : "Feedback dibuka kembali."
+      );
+    } else {
+      toast.error("Gagal memperbarui status feedback.");
+    }
+  };
+
+  const handleDeleteFeedback = async (item: AdminFeedbackItem) => {
+    const ok = window.confirm("Hapus feedback ini?");
+    if (!ok) return;
+    const res = await fetch(`/api/feedback/${item.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setFeedbacks((prev) => prev.filter((f) => f.id !== item.id));
+      toast.success("Feedback berhasil dihapus.");
+    } else {
+      toast.error("Gagal menghapus feedback.");
+    }
+  };
+
   if (authLoading || loading) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-4">
@@ -200,13 +337,22 @@ export default function AdminDashboardPage() {
             {t.adminSubtitle}
           </p>
         </div>
-        <Link
-          href="/admin/videos/new"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5A5F] text-white text-sm font-bold hover:bg-rose-500 transition-colors shadow-xs self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          {t.addNewVideo}
-        </Link>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/admin/videos/bulk"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] text-sm font-bold transition-colors shadow-xs"
+          >
+            <Layers className="w-4 h-4" />
+            Add Bulk
+          </Link>
+          <Link
+            href="/admin/videos/new"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5A5F] text-white text-sm font-bold hover:bg-rose-500 transition-colors shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            {t.addNewVideo}
+          </Link>
+        </div>
       </div>
 
       {/* Tabs: Videos & User Requests */}
@@ -266,6 +412,40 @@ export default function AdminDashboardPage() {
             </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("feedback")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            activeTab === "feedback"
+              ? "bg-[#FF5A5F] text-white shadow-xs"
+              : "bg-stone-100 dark:bg-[#262B3D] text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-[#30364D]"
+          }`}
+        >
+          <MessageSquareHeart className="w-4 h-4" />
+          Feedback
+          {openFeedbackCount > 0 ? (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
+                activeTab === "feedback"
+                  ? "bg-white text-[#FF5A5F]"
+                  : "bg-[#FF5A5F] text-white"
+              }`}
+            >
+              {openFeedbackCount} baru
+            </span>
+          ) : (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
+                activeTab === "feedback"
+                  ? "bg-white/20 text-white"
+                  : "bg-stone-200 dark:bg-[#1D2130] text-stone-600 dark:text-stone-400"
+              }`}
+            >
+              {feedbacks.length}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Tab 1: Videos List */}
@@ -288,9 +468,34 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
         ) : (
-          <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] overflow-hidden shadow-xs">
-            <div className="divide-y divide-stone-100 dark:divide-[#343B54]">
-              {videos.map((v) => (
+          <div className="space-y-4">
+            {/* Default Home Series Filter Setting */}
+            {availableSeries.length > 0 && (
+              <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
+                <div className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200">
+                  <Clapperboard className="w-4 h-4 text-[#FF5A5F] shrink-0" />
+                  <span>Filter Default Home (Serial / Film):</span>
+                </div>
+                <select
+                  value={defaultHomeSeries}
+                  disabled={savingDefaultSeries}
+                  onChange={(e) => handleChangeDefaultSeries(e.target.value)}
+                  aria-label="Filter default Serial atau Film di Home Page"
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 border-stone-200 dark:border-[#343B54] bg-stone-50 dark:bg-[#1D2130] text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#FF5A5F] cursor-pointer disabled:opacity-60"
+                >
+                  <option value="">Semua (Default)</option>
+                  {availableSeries.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] overflow-hidden shadow-xs">
+              <div className="divide-y divide-stone-100 dark:divide-[#343B54]">
+                {paginatedVideos.map((v) => (
                 <div
                   key={v.id}
                   className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-stone-50/70 dark:hover:bg-[#1D2130]/50 transition-colors"
@@ -314,6 +519,12 @@ export default function AdminDashboardPage() {
                       >
                         {v.is_published ? t.published : t.draft}
                       </span>
+                      {v.is_demo && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                          <Sparkles className="w-3 h-3" />
+                          Demo
+                        </span>
+                      )}
                     </div>
                     <h2 className="font-bold text-stone-900 dark:text-stone-100 truncate">
                       {v.title}
@@ -325,6 +536,23 @@ export default function AdminDashboardPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDemo(v)}
+                      title={
+                        v.is_demo
+                          ? "Hapus status video Demo"
+                          : "Jadikan video Demo untuk pengunjung belum login"
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                        v.is_demo
+                          ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                          : "bg-stone-100 dark:bg-[#1D2130] text-stone-500 dark:text-stone-400 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{v.is_demo ? "Demo Aktif" : "Set Demo"}</span>
+                    </button>
                     <Link
                       href={`/watch/${v.slug || v.id}`}
                       title="Buka halaman belajar"
@@ -362,11 +590,94 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               ))}
+              </div>
             </div>
+
+            {totalVideoPages > 1 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                <p className="text-xs font-bold text-stone-400 tabular-nums">
+                  Halaman {safeVideoPage} dari {totalVideoPages} ({videos.length} video)
+                </p>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeVideoPage <= 1}
+                    onClick={() => {
+                      setVideoPage((p) => Math.max(1, p - 1));
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span className="hidden sm:inline">Sebelumnya</span>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: totalVideoPages }, (_, idx) => idx + 1)
+                      .filter((p) => {
+                        if (totalVideoPages <= 7) return true;
+                        return (
+                          p === 1 ||
+                          p === totalVideoPages ||
+                          Math.abs(p - safeVideoPage) <= 1
+                        );
+                      })
+                      .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
+                        if (idx > 0 && p - arr[idx - 1] > 1) {
+                          acc.push("ellipsis");
+                        }
+                        acc.push(p);
+                        return acc;
+                      }, [])
+                      .map((item, idx) =>
+                        item === "ellipsis" ? (
+                          <span
+                            key={`ellipsis-${idx}`}
+                            className="px-1.5 text-xs font-bold text-stone-400"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => {
+                              setVideoPage(item);
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                            className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
+                              item === safeVideoPage
+                                ? "bg-[#FF5A5F] text-white shadow-xs"
+                                : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={safeVideoPage >= totalVideoPages}
+                    onClick={() => {
+                      setVideoPage((p) => Math.min(totalVideoPages, p + 1));
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <span className="hidden sm:inline">Berikutnya</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )
-      ) : /* Tab 2: User Video Requests Queue */
-      requests.length === 0 ? (
+      ) : activeTab === "requests" ? (
+        /* Tab 2: User Video Requests Queue */
+        requests.length === 0 ? (
         <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] p-12 text-center space-y-2">
           <Inbox className="w-10 h-10 text-stone-400 mx-auto" />
           <p className="font-bold text-stone-800 dark:text-stone-100">
@@ -552,6 +863,101 @@ export default function AdminDashboardPage() {
               </div>
             );
           })}
+        </div>
+        )
+      ) : feedbacks.length === 0 ? (
+        <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] p-12 text-center space-y-2">
+          <MessageSquareHeart className="w-10 h-10 text-stone-400 mx-auto" />
+          <p className="font-bold text-stone-800 dark:text-stone-100">
+            Belum ada feedback masuk
+          </p>
+          <p className="text-sm text-stone-500 dark:text-stone-400">
+            Laporan koreksi caption dari pengguna akan muncul di sini.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {feedbacks.map((fb) => (
+            <div
+              key={fb.id}
+              className={`bg-white dark:bg-[#262B3D] rounded-2xl border p-4 sm:p-5 shadow-xs space-y-3 ${
+                fb.status === "open"
+                  ? "border-amber-200 dark:border-amber-800/60"
+                  : "border-stone-200 dark:border-[#343B54] opacity-75"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      fb.status === "open"
+                        ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
+                        : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                    }`}
+                  >
+                    {fb.status === "open" ? "Terbuka" : "Selesai"}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 uppercase">
+                    {fb.category}
+                  </span>
+                  {fb.timestamp_note && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F]">
+                      <Clock className="w-3 h-3" />
+                      {fb.timestamp_note}
+                    </span>
+                  )}
+                </div>
+
+                <span className="text-[11px] text-stone-400">
+                  {fb.user_name || "Anonim"} ·{" "}
+                  {new Date(fb.created_at).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              </div>
+
+              {fb.video_title && (
+                <p className="text-xs font-bold text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
+                  <Film className="w-3.5 h-3.5 text-[#FF5A5F] shrink-0" />
+                  <span className="truncate">{fb.video_title}</span>
+                </p>
+              )}
+
+              <p className="text-sm text-stone-800 dark:text-stone-100 whitespace-pre-wrap leading-relaxed">
+                {fb.message}
+              </p>
+
+              <div className="flex items-center gap-2 pt-2 border-t border-stone-100 dark:border-[#343B54]">
+                {fb.video_id && (
+                  <Link
+                    href={`/admin/videos/${fb.video_id}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 dark:bg-[#1D2130] dark:border dark:border-[#343B54] text-white text-xs font-bold hover:opacity-90"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    Edit Video
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleToggleFeedbackStatus(fb)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] text-stone-700 dark:text-stone-200 hover:text-emerald-600 text-xs font-bold cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {fb.status === "open" ? "Tandai Selesai" : "Buka Lagi"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteFeedback(fb)}
+                  title="Hapus feedback"
+                  className="p-1.5 rounded-lg text-stone-400 hover:text-[#FF5A5F] hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer ml-auto"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

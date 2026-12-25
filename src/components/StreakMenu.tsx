@@ -27,7 +27,7 @@ const DAY_LABEL_EN: Record<string, string> = {
   Sab: "Sat",
 };
 
-export function StreakMenu() {
+export function StreakMenu({ fullWidth = false }: { fullWidth?: boolean } = {}) {
   const { user, loading: authLoading } = useAuth();
   const { data, loading } = useGamification();
   const { lang } = usePreferences();
@@ -61,14 +61,18 @@ export function StreakMenu() {
 
   if (!data && loading) {
     return (
-      <div className="h-10 w-36 rounded-full bg-stone-200 dark:bg-[#262B3D] animate-pulse" />
+      <div
+        className={`h-10 rounded-2xl bg-stone-200 dark:bg-[#262B3D] animate-pulse ${
+          fullWidth ? "w-full" : "w-36 rounded-full"
+        }`}
+      />
     );
   }
 
   if (!data) return null;
 
   const isActiveToday = data.status === "active_today";
-  const isGracePeriod = data.status === "grace_period";
+  const isFrozen = data.status === "frozen";
 
   const quickMissions = [
     {
@@ -101,33 +105,43 @@ export function StreakMenu() {
   ];
 
   return (
-    <div ref={containerRef} className="relative">
-      {/* Larger, Prominent Top-Right Badges: Streak + Gems */}
+    <div ref={containerRef} className={`relative ${fullWidth ? "w-full" : ""}`}>
+      {/* Larger, Prominent Badges: Streak + Gems */}
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label={isEn ? "Streak & Gems Details" : "Detail Streak dan Gems"}
-        className="inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer"
+        className={`items-center gap-1.5 sm:gap-2 cursor-pointer ${
+          fullWidth ? "grid grid-cols-2 w-full" : "inline-flex"
+        }`}
       >
         {/* Streak Pill */}
         <span
-          title={isEn ? "Daily Streak" : "Streak Harian"}
-          className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold ${
+          title={
+            isFrozen
+              ? isEn
+                ? "Streak Protected by Freeze"
+                : "Streak Dilindungi Freeze"
+              : isEn
+              ? "Daily Streak"
+              : "Streak Harian"
+          }
+          className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold ${
             isActiveToday
-              ? "bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/25"
-              : isGracePeriod
-              ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 ring-2 ring-amber-400/80"
+              ? "bg-[#FF5A5F] text-white border-2 border-[#FF5A5F] shadow-xs"
+              : isFrozen
+              ? "bg-white dark:bg-[#262B3D] text-sky-600 dark:text-sky-300 border-2 border-sky-300 dark:border-sky-600 shadow-sm shadow-sky-500/15"
               : "bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 border-2 border-stone-200 dark:border-[#343B54]"
           }`}
         >
           <Flame
             className={`w-4 h-4 sm:w-5 sm:h-5 ${
               isActiveToday
-                ? "text-amber-200 fill-amber-200"
-                : isGracePeriod
-                ? "text-amber-500 fill-amber-400/60"
-                : "text-orange-400 dark:text-orange-400/80"
+                ? "text-white fill-white/90"
+                : isFrozen
+                ? "text-sky-500 fill-sky-400"
+                : "text-[#FF5A5F]/80"
             }`}
           />
           <span className="tabular-nums leading-none">{data.current_streak}</span>
@@ -136,7 +150,7 @@ export function StreakMenu() {
         {/* Gems Pill */}
         <span
           title={isEn ? "Gems Balance" : "Saldo Gems"}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
+          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
         >
           <Gem className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
           <span className="tabular-nums leading-none">{data.gems}</span>
@@ -145,7 +159,11 @@ export function StreakMenu() {
 
       {/* Clean, Informative Popover */}
       {open && (
-        <div className="absolute right-0 mt-2.5 w-[300px] sm:w-[320px] rounded-3xl bg-white dark:bg-[#23283A] border border-stone-200/90 dark:border-[#343B54] shadow-2xl p-4 z-50 space-y-4">
+        <div
+          className={`absolute w-[300px] sm:w-[320px] rounded-3xl bg-white dark:bg-[#23283A] border border-stone-200/90 dark:border-[#343B54] shadow-2xl p-4 z-50 space-y-4 ${
+            fullWidth ? "right-full top-0 mr-5" : "right-0 mt-2.5"
+          }`}
+        >
           {/* Centered Hero Streak Header with subtle symmetrical accents */}
           <div className="flex items-center justify-center gap-3.5 py-1">
             <div
@@ -155,25 +173,41 @@ export function StreakMenu() {
               <span
                 className={`h-[2px] flex-1 rounded-full ${
                   isActiveToday
-                    ? "bg-gradient-to-r from-transparent to-orange-400/45"
+                    ? "bg-gradient-to-r from-transparent to-[#FF5A5F]/45"
+                    : isFrozen
+                    ? "bg-gradient-to-r from-transparent to-sky-400/55"
                     : "bg-gradient-to-r from-transparent to-stone-300/60 dark:to-stone-600/50"
                 }`}
               />
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   isActiveToday
-                    ? "bg-orange-400/70"
+                    ? "bg-[#FF5A5F]/70"
+                    : isFrozen
+                    ? "bg-sky-400/80"
                     : "bg-stone-300 dark:bg-stone-600"
                 }`}
               />
             </div>
 
-            <div className="flex items-baseline gap-1.5 shrink-0">
-              <span className="text-2xl font-extrabold text-stone-900 dark:text-stone-100 tabular-nums leading-none">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Flame
+                className={`w-5 h-5 ${
+                  isActiveToday
+                    ? "text-[#FF5A5F] fill-[#FF5A5F]/85"
+                    : isFrozen
+                    ? "text-sky-500 fill-sky-400"
+                    : "text-[#FF5A5F]/70 fill-[#FF5A5F]/25"
+                }`}
+              />
+              <span
+                className={`text-2xl font-extrabold tabular-nums leading-none ${
+                  isFrozen
+                    ? "text-sky-600 dark:text-sky-300"
+                    : "text-stone-900 dark:text-stone-100"
+                }`}
+              >
                 {data.current_streak}
-              </span>
-              <span className="text-sm font-bold text-stone-500 dark:text-stone-400">
-                hari
               </span>
             </div>
 
@@ -184,14 +218,18 @@ export function StreakMenu() {
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   isActiveToday
-                    ? "bg-rose-400/70"
+                    ? "bg-[#FF5A5F]/70"
+                    : isFrozen
+                    ? "bg-cyan-400/80"
                     : "bg-stone-300 dark:bg-stone-600"
                 }`}
               />
               <span
                 className={`h-[2px] flex-1 rounded-full ${
                   isActiveToday
-                    ? "bg-gradient-to-l from-transparent to-rose-400/45"
+                    ? "bg-gradient-to-l from-transparent to-[#FF5A5F]/45"
+                    : isFrozen
+                    ? "bg-gradient-to-l from-transparent to-cyan-400/55"
                     : "bg-gradient-to-l from-transparent to-stone-300/60 dark:to-stone-600/50"
                 }`}
               />
@@ -211,18 +249,16 @@ export function StreakMenu() {
                   <div
                     className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${
                       day.state === "active"
-                        ? "bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-xs"
+                        ? "bg-[#FF5A5F] text-white shadow-xs"
                         : day.state === "freeze"
-                        ? "bg-sky-500 text-white shadow-xs"
+                        ? "bg-gradient-to-br from-sky-400 to-blue-500 text-white shadow-xs"
                         : day.state === "today_pending"
                         ? "border-2 border-dashed border-amber-400 dark:border-amber-500 text-amber-400"
                         : "bg-stone-200/80 dark:bg-[#2A3045] text-transparent"
                     }`}
                   >
-                    {day.state === "active" ? (
+                    {day.state === "active" || day.state === "freeze" ? (
                       <Flame className="w-3.5 h-3.5 fill-white" />
-                    ) : day.state === "freeze" ? (
-                      <Snowflake className="w-3.5 h-3.5" />
                     ) : null}
                   </div>
                   <span

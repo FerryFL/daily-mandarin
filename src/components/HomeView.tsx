@@ -17,10 +17,16 @@ import type { MandarinVideo } from "@/types/mandarin";
 interface HomeViewProps {
   configured: boolean;
   videos: MandarinVideo[];
+  defaultSeries?: string | null;
   loadError: string | null;
 }
 
-export function HomeView({ configured, videos, loadError }: HomeViewProps) {
+export function HomeView({
+  configured,
+  videos,
+  defaultSeries = null,
+  loadError,
+}: HomeViewProps) {
   const { hskVersion, lang, t } = usePreferences();
   const [requestOpen, setRequestOpen] = useState(false);
   const isEn = lang === "en";
@@ -114,6 +120,7 @@ export function HomeView({ configured, videos, loadError }: HomeViewProps) {
       ) : (
         <VideoCatalog
           videos={videos}
+          defaultSeries={defaultSeries}
           onOpenRequest={() => setRequestOpen(true)}
         />
       )}

@@ -488,9 +488,9 @@ def transcribe_audio(
         + (" (tanpa filter VAD — mode musik keras)..." if not use_vad else " (word-level timing)..."),
     )
 
-    base_prompt = "以下是普通话的句子，使用简体中文和标点符号。"
+    base_prompt = "以下是普通话简体中文字幕。"
     if context_hint and context_hint.strip():
-        full_prompt = f"{base_prompt} 相关主题与人物：{context_hint.strip()[:200]}。"
+        full_prompt = f"{base_prompt}相关主题与人物：{context_hint.strip()[:200]}。"
     else:
         full_prompt = base_prompt
 
@@ -500,15 +500,16 @@ def transcribe_audio(
         "vad_filter": use_vad,
         "beam_size": 5,
         "word_timestamps": True,
+        "condition_on_previous_text": False,
         "repetition_penalty": 1.08,
         "no_speech_threshold": 0.65,
         "initial_prompt": full_prompt,
     }
     if use_vad:
         transcribe_kwargs["vad_parameters"] = {
-            "threshold": 0.25,
+            "threshold": 0.3,
             "min_speech_duration_ms": 150,
-            "min_silence_duration_ms": 500,
+            "min_silence_duration_ms": 300,
             "speech_pad_ms": 400,
         }
 

@@ -69,6 +69,7 @@ export interface MandarinVideo {
   clip_start_seconds?: number | null;
   clip_end_seconds?: number | null;
   is_published: boolean;
+  is_demo?: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;

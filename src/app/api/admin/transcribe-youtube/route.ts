@@ -258,7 +258,8 @@ export async function POST(req: NextRequest) {
   }
 
   const pythonExe = resolvePythonExecutable();
-  const cliArgs = ["--url", youtubeId, "--model", model, "--stream"];
+  const youtubeWatchUrl = `https://www.youtube.com/watch?v=${youtubeId}`;
+  const cliArgs = [`--url=${youtubeWatchUrl}`, "--model", model, "--stream"];
   // When Gemini API key is configured, run Gemini proofread + translate in Node
   // instead of Python Google Translate.
   if (translateId && !useGeminiForTranslation) {
@@ -269,7 +270,7 @@ export async function POST(req: NextRequest) {
   }
   const combinedContext = [videoTitle, contextHint].filter(Boolean).join(" — ");
   if (combinedContext) {
-    cliArgs.push("--context", combinedContext.slice(0, 200));
+    cliArgs.push(`--context=${combinedContext.slice(0, 200)}`);
   }
   if (clipStart !== null && clipStart > 0) {
     cliArgs.push("--clip-start", String(clipStart));

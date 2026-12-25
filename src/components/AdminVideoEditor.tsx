@@ -1654,7 +1654,7 @@ export function AdminVideoEditor({
                     : translationMode === "google"
                     ? "Google"
                     : "Hanzi saja"}
-                  {disableVad ? " · Tanpa VAD" : ""}
+                  {disableVad ? " · BGM Ramai" : " · Suara Bersih"}
                 </span>
                 {(clipStart > 0 || clipEnd !== null) && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-mono">
@@ -1738,19 +1738,16 @@ export function AdminVideoEditor({
                   <option value="none">Tanpa Terjemah (Hanzi .SRT saja)</option>
                 </select>
 
-                <label
-                  title="Centang jika video punya musik latar keras atau suara kartun pelan sehingga dialognya sering terlewat"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-amber-200/70 dark:border-[#343B54] text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer select-none whitespace-nowrap"
+                <select
+                  value={disableVad ? "bgm" : "clean"}
+                  onChange={(e) => setDisableVad(e.target.value === "bgm")}
+                  disabled={generatingWhisperSrt}
+                  aria-label="Mode Audio transkripsi"
+                  className={`${compactInputClass} font-bold`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={disableVad}
-                    onChange={(e) => setDisableVad(e.target.checked)}
-                    disabled={generatingWhisperSrt}
-                    className="w-3.5 h-3.5 rounded accent-[#FF5A5F]"
-                  />
-                  Musik Keras (Tanpa VAD)
-                </label>
+                  <option value="bgm">Mode Audio: Kartun / Film (BGM Ramai)</option>
+                  <option value="clean">Mode Audio: Podcast / Vlog (Suara Bersih)</option>
+                </select>
               </div>
             )}
 

@@ -77,9 +77,15 @@ export function GamificationProvider({
         setData(summary);
         if (summary.freeze_used_count > 0 && !freezeNotifiedRef.current) {
           freezeNotifiedRef.current = true;
-          toast.info(
-            `❄️ ${summary.freeze_used_count} Streak Freeze terpakai otomatis! Streak ${summary.current_streak} harimu tetap aman.`
-          );
+          if (summary.freeze_gems_spent > 0) {
+            toast.info(
+              `❄️ Streak Freeze otomatis aktif (-${summary.freeze_gems_spent} Gems)! Streak ${summary.current_streak} tetap aman.`
+            );
+          } else {
+            toast.info(
+              `❄️ ${summary.freeze_used_count} Streak Freeze terpakai otomatis! Streak ${summary.current_streak} tetap aman.`
+            );
+          }
         }
       }
     } catch {

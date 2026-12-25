@@ -209,14 +209,59 @@ export async function PATCH(
 
   const { id } = await params;
   const body = await req.json();
-  await dbQuery(
-    `update public.mandarin_videos set is_published = $1 where id = $2`,
-    [Boolean(body.is_published), id]
-  );
 
-  revalidateTag(VIDEOS_CACHE_TAG);
-  revalidatePath("/");
-  return NextResponse.json({ ok: true });
+  const hasPublished = typeof body.is_published === "boolean";
+  const hasDemo = typeof body.is_demo === "boolean";
+
+  if (!hasPublished && !hasDemo) {
+    return NextResponse.json(
+      { error: "Tidak ada field yang diperbarui." },
+      { status: 400 }
+    );
+  }
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+
+    if (hasDemo) {
+      if (body.is_demo) {
+        // Ensure only 1 video is marked as demo at a time
+        await client.query(
+          `update public.mandarin_videos set is_demo = false where is_demo = true and id <> $1`,
+          [id]
+        );
+        await client.query(
+          `update public.mandarin_videos set is_demo = true where id = $1`,
+          [id]
+        );
+      } else {
+        await client.query(
+          `update public.mandarin_videos set is_demo = false where id = $1`,
+          [id]
+        );
+      }
+    }
+
+    if (hasPublished) {
+      await client.query(
+        `update public.mandarin_videos set is_published = $1 where id = $2`,
+        [body.is_published, id]
+      );
+    }
+
+    await client.query("COMMIT");
+    revalidateTag(VIDEOS_CACHE_TAG);
+    revalidatePath("/");
+    revalidatePath(`/watch/${id}`);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    const msg = err instanceof Error ? err.message : "Gagal memperbarui video";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  } finally {
+    client.release();
+  }
 }
 
 export async function DELETE(

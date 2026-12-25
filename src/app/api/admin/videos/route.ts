@@ -4,15 +4,21 @@ import { requireAdminUser } from "@/lib/auth-server";
 import { dbQuery, getPool } from "@/lib/db";
 import { VIDEOS_CACHE_TAG } from "@/lib/videos";
 
+const naturalTitleCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 export async function GET() {
   const admin = await requireAdminUser();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const rows = await dbQuery(
-    `select * from public.mandarin_videos order by created_at desc`
+  const rows = await dbQuery<{ title: string }>(
+    `select * from public.mandarin_videos order by lower(title) asc, created_at asc`
   );
+  rows.sort((a, b) => naturalTitleCollator.compare(a.title ?? "", b.title ?? ""));
   return NextResponse.json({ data: rows });
 }
 

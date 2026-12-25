@@ -5,6 +5,7 @@ export const TRANSLATIONS = {
     // Navbar
     tagline: "Your Mandarin Companion",
     navBookmarks: "Bookmarks",
+    navLeaderboard: "Leaderboard",
     navAdmin: "Admin",
     signIn: "Sign In",
     signOut: "Sign Out",
@@ -88,14 +89,14 @@ export const TRANSLATIONS = {
     signInWithGoogle: "Sign In with Google",
 
     // Login Page
-    loginBadge: "Welcome to Kawan Mandarin!",
-    loginTitle: "Sign In to Save Your Progress",
+    loginBadge: "Kawan Mandarin",
+    loginTitle: "Sign In to Your Account",
     loginSubtitle:
-      "Save your favorite Hanzi vocabulary with drama sentence context — just 1 click with Google.",
+      "Unlock all videos & lessons, save vocabulary, and keep your streak.",
     continueWithGoogle: "Continue with Google",
-    connectingGoogle: "Connecting to Google...",
-    guestPrompt: "Want to try watching first?",
-    continueAsGuest: "Continue as Guest →",
+    connectingGoogle: "Connecting...",
+    guestPrompt: "Want to try first?",
+    continueAsGuest: "Continue as guest →",
 
     // Admin Page
     adminOnlyTitle: "Admin Access Only",
@@ -118,6 +119,7 @@ export const TRANSLATIONS = {
     // Navbar
     tagline: "Teman Belajar Mandarin",
     navBookmarks: "Bookmark",
+    navLeaderboard: "Peringkat",
     navAdmin: "Admin",
     signIn: "Masuk",
     signOut: "Keluar",
@@ -200,14 +202,14 @@ export const TRANSLATIONS = {
     signInWithGoogle: "Masuk dengan Google",
 
     // Login Page
-    loginBadge: "Selamat Datang di Kawan Mandarin!",
-    loginTitle: "Masuk untuk Simpan Progresmu",
+    loginBadge: "Kawan Mandarin",
+    loginTitle: "Masuk ke Akunmu",
     loginSubtitle:
-      "Simpan kosakata Hanzi favorit lengkap dengan kalimat konteksnya dari drama — cukup 1 klik pakai akun Google.",
-    continueWithGoogle: "Lanjutkan dengan Google",
-    connectingGoogle: "Menghubungkan ke Google...",
-    guestPrompt: "Mau langsung coba belajar dulu?",
-    continueAsGuest: "Lanjut sebagai Guest →",
+      "Buka semua video & latihan, simpan kosakata, dan jaga streak harianmu.",
+    continueWithGoogle: "Masuk dengan Google",
+    connectingGoogle: "Menghubungkan...",
+    guestPrompt: "Mau coba dulu?",
+    continueAsGuest: "Lanjut sebagai tamu →",
 
     // Admin Page
     adminOnlyTitle: "Khusus Admin",
