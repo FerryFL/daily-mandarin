@@ -23,6 +23,7 @@ import {
   ChevronRight,
   MessageSquareHeart,
   Clapperboard,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -337,7 +338,14 @@ export default function AdminDashboardPage() {
             {t.adminSubtitle}
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/admin/users"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] text-sm font-bold transition-colors shadow-xs"
+          >
+            <Users className="w-4 h-4" />
+            Pengguna
+          </Link>
           <Link
             href="/admin/videos/bulk"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] text-sm font-bold transition-colors shadow-xs"
