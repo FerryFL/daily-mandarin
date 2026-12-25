@@ -22,9 +22,21 @@ export interface FillBlankQuestion {
 export interface FillBlankStage {
   hskLevel: HskLevel;
   stageNumber: number;
+  unitNumber?: number;
+  unitTitle?: string;
+  unitSubtitle?: string;
+  subLevelNumber?: number;
   title: string;
   subtitle: string;
   questions: FillBlankQuestion[];
+}
+
+export interface FillBlankUnit {
+  hskLevel: HskLevel;
+  unitNumber: number;
+  title: string;
+  subtitle: string;
+  stages: FillBlankStage[];
 }
 
 export const FILL_BLANK_STAGES: FillBlankStage[] = [
@@ -34,6 +46,10 @@ export const FILL_BLANK_STAGES: FillBlankStage[] = [
   {
     hskLevel: 1,
     stageNumber: 1,
+    unitNumber: 1,
+    unitTitle: "Perkenalan & Dasar",
+    unitSubtitle: "Sapaan, aktivitas sehari-hari, waktu, dan lokasi",
+    subLevelNumber: 1,
     title: "Sapaan & Perkenalan",
     subtitle: "Kata kerja dasar, nama, dan sapaan sehari-hari",
     questions: [
@@ -127,6 +143,10 @@ export const FILL_BLANK_STAGES: FillBlankStage[] = [
   {
     hskLevel: 1,
     stageNumber: 2,
+    unitNumber: 1,
+    unitTitle: "Perkenalan & Dasar",
+    unitSubtitle: "Sapaan, aktivitas sehari-hari, waktu, dan lokasi",
+    subLevelNumber: 2,
     title: "Aktivitas & Makanan",
     subtitle: "Makan, minum, membaca, dan kesukaan",
     questions: [
@@ -220,6 +240,10 @@ export const FILL_BLANK_STAGES: FillBlankStage[] = [
   {
     hskLevel: 1,
     stageNumber: 3,
+    unitNumber: 1,
+    unitTitle: "Perkenalan & Dasar",
+    unitSubtitle: "Sapaan, aktivitas sehari-hari, waktu, dan lokasi",
+    subLevelNumber: 3,
     title: "Waktu & Lokasi",
     subtitle: "Menyatakan tempat, waktu, dan kepemilikan",
     questions: [
@@ -307,6 +331,297 @@ export const FILL_BLANK_STAGES: FillBlankStage[] = [
           { hanzi: "医生", pinyin: "yīshēng", meaningId: "dokter" },
         ],
         explanation: "「天气很好」berarti cuacanya sangat bagus/cerah.",
+      },
+    ],
+  },
+  {
+    hskLevel: 1,
+    stageNumber: 4,
+    unitNumber: 2,
+    unitTitle: "Keluarga & Keseharian",
+    unitSubtitle: "Anggota keluarga, belanja, angka, dan perasaan",
+    subLevelNumber: 1,
+    title: "Keluarga & Teman",
+    subtitle: "Menyebut anggota keluarga, teman, dan kepemilikan",
+    questions: [
+      {
+        id: "hsk1-4-1",
+        sentenceBefore: "我家",
+        sentenceAfter: "四口人。",
+        answer: "有",
+        answerPinyin: "yǒu",
+        fullSentence: "我家有四口人。",
+        fullPinyin: "Wǒ jiā yǒu sì kǒu rén.",
+        meaningId: "Keluarga saya terdiri dari empat orang.",
+        options: [
+          { hanzi: "有", pinyin: "yǒu", meaningId: "ada / memiliki" },
+          { hanzi: "是", pinyin: "shì", meaningId: "adalah" },
+          { hanzi: "去", pinyin: "qù", meaningId: "pergi" },
+          { hanzi: "看", pinyin: "kàn", meaningId: "melihat" },
+        ],
+        explanation: "「有」(yǒu) digunakan untuk menyatakan jumlah atau kepemilikan, seperti anggota keluarga.",
+      },
+      {
+        id: "hsk1-4-2",
+        sentenceBefore: "那是我的好",
+        sentenceAfter: "。",
+        answer: "朋友",
+        answerPinyin: "péngyou",
+        fullSentence: "那是我的好朋友。",
+        fullPinyin: "Nà shì wǒ de hǎo péngyou.",
+        meaningId: "Itu adalah teman baik saya.",
+        options: [
+          { hanzi: "朋友", pinyin: "péngyou", meaningId: "teman" },
+          { hanzi: "桌子", pinyin: "zhuōzi", meaningId: "meja" },
+          { hanzi: "水果", pinyin: "shuǐguǒ", meaningId: "buah" },
+          { hanzi: "电影", pinyin: "diànyǐng", meaningId: "film" },
+        ],
+        explanation: "「好朋友」(hǎo péngyou) berarti teman baik atau sahabat.",
+      },
+      {
+        id: "hsk1-4-3",
+        sentenceBefore: "妈妈在",
+        sentenceAfter: "做饭。",
+        answer: "家",
+        answerPinyin: "jiā",
+        fullSentence: "妈妈在家做饭。",
+        fullPinyin: "Māma zài jiā zuòfàn.",
+        meaningId: "Ibu sedang memasak di rumah.",
+        options: [
+          { hanzi: "家", pinyin: "jiā", meaningId: "rumah" },
+          { hanzi: "人", pinyin: "rén", meaningId: "orang" },
+          { hanzi: "书", pinyin: "shū", meaningId: "buku" },
+          { hanzi: "茶", pinyin: "chá", meaningId: "teh" },
+        ],
+        explanation: "「在家」(zài jiā) berarti 'di rumah'.",
+      },
+      {
+        id: "hsk1-4-4",
+        sentenceBefore: "这是我",
+        sentenceAfter: "爸爸。",
+        answer: "的",
+        answerPinyin: "de",
+        fullSentence: "这是我的爸爸。",
+        fullPinyin: "Zhè shì wǒ de bàba.",
+        meaningId: "Ini adalah ayah saya.",
+        options: [
+          { hanzi: "的", pinyin: "de", meaningId: "partikel kepemilikan" },
+          { hanzi: "吗", pinyin: "ma", meaningId: "partikel tanya" },
+          { hanzi: "呢", pinyin: "ne", meaningId: "bagaimana dengan" },
+          { hanzi: "了", pinyin: "le", meaningId: "sudah / selesai" },
+        ],
+        explanation: "「的」(de) dipakai untuk menunjukkan kepemilikan (milik saya = 我的).",
+      },
+      {
+        id: "hsk1-4-5",
+        sentenceBefore: "爸爸是一位",
+        sentenceAfter: "。",
+        answer: "医生",
+        answerPinyin: "yīshēng",
+        fullSentence: "爸爸是一位医生。",
+        fullPinyin: "Bàba shì yī wèi yīshēng.",
+        meaningId: "Ayah adalah seorang dokter.",
+        options: [
+          { hanzi: "医生", pinyin: "yīshēng", meaningId: "dokter" },
+          { hanzi: "医院", pinyin: "yīyuàn", meaningId: "rumah sakit" },
+          { hanzi: "衣服", pinyin: "yīfu", meaningId: "baju" },
+          { hanzi: "椅子", pinyin: "yǐzi", meaningId: "kursi" },
+        ],
+        explanation: "「医生」(yīshēng) berarti dokter, sedangkan 「医院」adalah rumah sakit.",
+      },
+    ],
+  },
+  {
+    hskLevel: 1,
+    stageNumber: 5,
+    unitNumber: 2,
+    unitTitle: "Keluarga & Keseharian",
+    unitSubtitle: "Anggota keluarga, belanja, angka, dan perasaan",
+    subLevelNumber: 2,
+    title: "Belanja & Angka",
+    subtitle: "Menanyakan harga, membeli barang, dan kata satuan",
+    questions: [
+      {
+        id: "hsk1-5-1",
+        sentenceBefore: "这个苹果",
+        sentenceAfter: "钱？",
+        answer: "多少",
+        answerPinyin: "duōshao",
+        fullSentence: "这个苹果多少钱？",
+        fullPinyin: "Zhège píngguǒ duōshao qián?",
+        meaningId: "Berapa harga apel ini?",
+        options: [
+          { hanzi: "多少", pinyin: "duōshao", meaningId: "berapa" },
+          { hanzi: "什么", pinyin: "shénme", meaningId: "apa" },
+          { hanzi: "怎么", pinyin: "zěnme", meaningId: "bagaimana" },
+          { hanzi: "哪儿", pinyin: "nǎr", meaningId: "di mana" },
+        ],
+        explanation: "「多少钱？」(duōshao qián) adalah kalimat standar untuk menanyakan harga.",
+      },
+      {
+        id: "hsk1-5-2",
+        sentenceBefore: "我想去商店",
+        sentenceAfter: "水果。",
+        answer: "买",
+        answerPinyin: "mǎi",
+        fullSentence: "我想去商店买水果。",
+        fullPinyin: "Wǒ xiǎng qù shāngdiàn mǎi shuǐguǒ.",
+        meaningId: "Saya ingin pergi ke toko untuk membeli buah.",
+        options: [
+          { hanzi: "买", pinyin: "mǎi", meaningId: "membeli" },
+          { hanzi: "读", pinyin: "dú", meaningId: "membaca" },
+          { hanzi: "听", pinyin: "tīng", meaningId: "mendengar" },
+          { hanzi: "住", pinyin: "zhù", meaningId: "tinggal" },
+        ],
+        explanation: "「买」(mǎi) berarti membeli.",
+      },
+      {
+        id: "hsk1-5-3",
+        sentenceBefore: "请给我一",
+        sentenceAfter: "茶。",
+        answer: "杯",
+        answerPinyin: "bēi",
+        fullSentence: "请给我一杯茶。",
+        fullPinyin: "Qǐng gěi wǒ yī bēi chá.",
+        meaningId: "Tolong beri saya secangkir teh.",
+        options: [
+          { hanzi: "杯", pinyin: "bēi", meaningId: "gelas / cangkir" },
+          { hanzi: "本", pinyin: "běn", meaningId: "jilid (buku)" },
+          { hanzi: "岁", pinyin: "suì", meaningId: "tahun (usia)" },
+          { hanzi: "块", pinyin: "kuài", meaningId: "yuan / potong" },
+        ],
+        explanation: "「杯」(bēi) adalah kata satuan untuk minuman dalam gelas atau cangkir.",
+      },
+      {
+        id: "hsk1-5-4",
+        sentenceBefore: "这件衣服很",
+        sentenceAfter: "。",
+        answer: "漂亮",
+        answerPinyin: "piàoliang",
+        fullSentence: "这件衣服很漂亮。",
+        fullPinyin: "Zhè jiàn yīfu hěn piàoliang.",
+        meaningId: "Baju ini sangat cantik.",
+        options: [
+          { hanzi: "漂亮", pinyin: "piàoliang", meaningId: "cantik / bagus" },
+          { hanzi: "同学", pinyin: "tóngxué", meaningId: "teman sekelas" },
+          { hanzi: "电脑", pinyin: "diànnǎo", meaningId: "komputer" },
+          { hanzi: "飞机", pinyin: "fēijī", meaningId: "pesawat" },
+        ],
+        explanation: "「漂亮」(piàoliang) digunakan untuk memuji barang atau orang yang cantik/bagus.",
+      },
+      {
+        id: "hsk1-5-5",
+        sentenceBefore: "我买了三",
+        sentenceAfter: "中文书。",
+        answer: "本",
+        answerPinyin: "běn",
+        fullSentence: "我买了三本中文书。",
+        fullPinyin: "Wǒ mǎi le sān běn Zhōngwén shū.",
+        meaningId: "Saya membeli tiga buku bahasa Mandarin.",
+        options: [
+          { hanzi: "本", pinyin: "běn", meaningId: "jilid (kata satuan buku)" },
+          { hanzi: "杯", pinyin: "bēi", meaningId: "cangkir" },
+          { hanzi: "个", pinyin: "gè", meaningId: "buah (umum)" },
+          { hanzi: "点", pinyin: "diǎn", meaningId: "jam / sedikit" },
+        ],
+        explanation: "「本」(běn) adalah kata satuan khusus untuk buku dan majalah.",
+      },
+    ],
+  },
+  {
+    hskLevel: 1,
+    stageNumber: 6,
+    unitNumber: 2,
+    unitTitle: "Keluarga & Keseharian",
+    unitSubtitle: "Anggota keluarga, belanja, angka, dan perasaan",
+    subLevelNumber: 3,
+    title: "Cuaca & Perasaan",
+    subtitle: "Mengungkapkan kondisi cuaca, suhu, dan ungkapan sopan",
+    questions: [
+      {
+        id: "hsk1-6-1",
+        sentenceBefore: "今天很",
+        sentenceAfter: "，多喝点水吧。",
+        answer: "热",
+        answerPinyin: "rè",
+        fullSentence: "今天很热，多喝点水吧。",
+        fullPinyin: "Jīntiān hěn rè, duō hē diǎn shuǐ ba.",
+        meaningId: "Hari ini sangat panas, minum air yang banyak ya.",
+        options: [
+          { hanzi: "热", pinyin: "rè", meaningId: "panas" },
+          { hanzi: "大", pinyin: "dà", meaningId: "besar" },
+          { hanzi: "少", pinyin: "shǎo", meaningId: "sedikit" },
+          { hanzi: "小", pinyin: "xiǎo", meaningId: "kecil" },
+        ],
+        explanation: "「热」(rè) berarti panas, cocok dengan konteks ajakan banyak minum air.",
+      },
+      {
+        id: "hsk1-6-2",
+        sentenceBefore: "外面",
+        sentenceAfter: "了，我们待在家里吧。",
+        answer: "下雨",
+        answerPinyin: "xiàyǔ",
+        fullSentence: "外面下雨了，我们待在家里吧。",
+        fullPinyin: "Wàimiàn xiàyǔ le, wǒmen dāi zài jiālǐ ba.",
+        meaningId: "Di luar turun hujan, kita di rumah saja yuk.",
+        options: [
+          { hanzi: "下雨", pinyin: "xiàyǔ", meaningId: "turun hujan" },
+          { hanzi: "睡觉", pinyin: "shuìjiào", meaningId: "tidur" },
+          { hanzi: "学习", pinyin: "xuéxí", meaningId: "belajar" },
+          { hanzi: "工作", pinyin: "gōngzuò", meaningId: "bekerja" },
+        ],
+        explanation: "「下雨」(xiàyǔ) berarti turun hujan.",
+      },
+      {
+        id: "hsk1-6-3",
+        sentenceBefore: "今天太",
+        sentenceAfter: "了，记得穿大衣。",
+        answer: "冷",
+        answerPinyin: "lěng",
+        fullSentence: "今天太冷了，记得穿大衣。",
+        fullPinyin: "Jīntiān tài lěng le, jìde chuān dàyī.",
+        meaningId: "Hari ini terlalu dingin, ingat pakai mantel.",
+        options: [
+          { hanzi: "冷", pinyin: "lěng", meaningId: "dingin" },
+          { hanzi: "热", pinyin: "rè", meaningId: "panas" },
+          { hanzi: "多", pinyin: "duō", meaningId: "banyak" },
+          { hanzi: "好", pinyin: "hǎo", meaningId: "baik" },
+        ],
+        explanation: "「太冷了」(tài lěng le) berarti 'terlalu dingin'.",
+      },
+      {
+        id: "hsk1-6-4",
+        sentenceBefore: "谢谢你的帮助！—",
+        sentenceAfter: "。",
+        answer: "不客气",
+        answerPinyin: "bú kèqi",
+        fullSentence: "谢谢你的帮助！— 不客气。",
+        fullPinyin: "Xièxie nǐ de bāngzhù! — Bú kèqi.",
+        meaningId: "Terima kasih atas bantuanmu! — Sama-sama.",
+        options: [
+          { hanzi: "不客气", pinyin: "bú kèqi", meaningId: "sama-sama" },
+          { hanzi: "对不起", pinyin: "duìbuqǐ", meaningId: "maaf" },
+          { hanzi: "再见", pinyin: "zàijiàn", meaningId: "sampai jumpa" },
+          { hanzi: "没关系", pinyin: "méi guānxi", meaningId: "tidak apa-apa" },
+        ],
+        explanation: "「不客气」(bú kèqi) adalah balasan sopan untuk ucapan terima kasih (谢谢).",
+      },
+      {
+        id: "hsk1-6-5",
+        sentenceBefore: "对不起，我来晚了！—",
+        sentenceAfter: "。",
+        answer: "没关系",
+        answerPinyin: "méi guānxi",
+        fullSentence: "对不起，我来晚了！— 没关系。",
+        fullPinyin: "Duìbuqǐ, wǒ lái wǎn le! — Méi guānxi.",
+        meaningId: "Maaf, saya datang terlambat! — Tidak apa-apa.",
+        options: [
+          { hanzi: "没关系", pinyin: "méi guānxi", meaningId: "tidak apa-apa" },
+          { hanzi: "不客气", pinyin: "bú kèqi", meaningId: "sama-sama" },
+          { hanzi: "谢谢", pinyin: "xièxie", meaningId: "terima kasih" },
+          { hanzi: "再见", pinyin: "zàijiàn", meaningId: "sampai jumpa" },
+        ],
+        explanation: "「没关系」(méi guānxi) adalah balasan untuk permintaan maaf (对不起).",
       },
     ],
   },
@@ -1353,11 +1668,240 @@ export const FILL_BLANK_STAGES: FillBlankStage[] = [
       },
     ],
   },
+
+  // ==========================================================================
+  // HSK 7–9 (HSK 3.0 Advanced)
+  // ==========================================================================
+  {
+    hskLevel: 7,
+    stageNumber: 1,
+    title: "Retorika & Wacana Akademik",
+    subtitle: "Kosakata formal, argumen ilmiah, dan ungkapan tingkat mahir",
+    questions: [
+      {
+        id: "hsk7-1-1",
+        sentenceBefore: "这篇论文的观点虽然新颖，但论据仍显得有些",
+        sentenceAfter: "，有待进一步补充。",
+        answer: "单薄",
+        answerPinyin: "dānbó",
+        fullSentence: "这篇论文的观点虽然新颖，但论据仍显得有些单薄，有待进一步补充。",
+        fullPinyin: "Zhè piān lùnwén de guāndiǎn suīrán xīnyǐng, dàn lùnjù réng xiǎnde yǒuxiē dānbó, yǒudài jìnyībù bǔchōng.",
+        meaningId: "Meskipun sudut pandang makalah ini segar, argumennya masih terasa agak lemah dan perlu dilengkapi lebih lanjut.",
+        options: [
+          { hanzi: "单薄", pinyin: "dānbó", meaningId: "tipis / kurang kuat (argumen)" },
+          { hanzi: "宏大", pinyin: "hóngdà", meaningId: "megah / luas" },
+          { hanzi: "冗长", pinyin: "rǒngcháng", meaningId: "bertele-tele" },
+          { hanzi: "缜密", pinyin: "zhěnmì", meaningId: "cermat / teliti" },
+        ],
+        explanation: "「论据单薄」adalah kolokasi akademik yang berarti argumen atau bukti pendukungnya masih kurang kuat.",
+      },
+      {
+        id: "hsk7-1-2",
+        sentenceBefore: "在跨文化交流中，我们需要",
+        sentenceAfter: "不同背景下的价值观念。",
+        answer: "尊重并包容",
+        answerPinyin: "zūnzhòng bìng bāoróng",
+        fullSentence: "在跨文化交流中，我们需要尊重并包容不同背景下的价值观念。",
+        fullPinyin: "Zài kuà wénhuà jiāoliú zhōng, wǒmen xūyào zūnzhòng bìng bāoróng bùtóng bèijǐng xià de jiàzhí guānniàn.",
+        meaningId: "Dalam komunikasi lintas budaya, kita perlu menghormati sekaligus merangkul nilai-nilai dari berbagai latar belakang.",
+        options: [
+          { hanzi: "尊重并包容", pinyin: "zūnzhòng bìng bāoróng", meaningId: "menghormati dan merangkul" },
+          { hanzi: "排斥并否定", pinyin: "páichì bìng fǒudìng", meaningId: "menolak dan menyangkal" },
+          { hanzi: "模仿并照搬", pinyin: "mófǎng bìng zhàobān", meaningId: "meniru mentah-mentah" },
+          { hanzi: "回避并淡化", pinyin: "huíbì bìng dànhuà", meaningId: "menghindari dan mengecilkan" },
+        ],
+        explanation: "「包容」(bāoróng) berarti inklusif / menerima perbedaan dengan lapang dada — kosakata kunci HSK 3.0 tingkat lanjut.",
+      },
+      {
+        id: "hsk7-1-3",
+        sentenceBefore: "这项政策旨在从根本上",
+        sentenceAfter: "城乡教育资源分配不均的问题。",
+        answer: "缓解",
+        answerPinyin: "huǎnjiě",
+        fullSentence: "这项政策旨在从根本上缓解城乡教育资源分配不均的问题。",
+        fullPinyin: "Zhè xiàng zhèngcè zhǐzài cóng gēnběn shàng huǎnjiě chéngxiāng jiàoyù zīyuán fēnpèi bùjūn de wèntí.",
+        meaningId: "Kebijakan ini bertujuan meredakan masalah ketimpangan distribusi sumber daya pendidikan kota dan desa secara mendasar.",
+        options: [
+          { hanzi: "缓解", pinyin: "huǎnjiě", meaningId: "meredakan / meringankan" },
+          { hanzi: "加剧", pinyin: "jiājù", meaningId: "memperparah" },
+          { hanzi: "纵容", pinyin: "zòngróng", meaningId: "membiarkan / menoleransi hal buruk" },
+          { hanzi: "搁置", pinyin: "gēzhì", meaningId: "menangguhkan / menunda" },
+        ],
+        explanation: "「缓解……问题」berarti meringankan atau meredakan suatu masalah/tekanan, berlawanan dengan「加剧」(memperparah).",
+      },
+      {
+        id: "hsk7-1-4",
+        sentenceBefore: "他的发言言简意赅，直击要害，赢得了全场听众的",
+        sentenceAfter: "。",
+        answer: "共鸣",
+        answerPinyin: "gòngmíng",
+        fullSentence: "他的发言言简意赅，直击要害，赢得了全场听众的共鸣。",
+        fullPinyin: "Tā de fāyán yánjiǎn-yìgāi, zhíjī yàohài, yíngdéle quánchǎng tīngzhòng de gòngmíng.",
+        meaningId: "Pidatonya singkat, padat, dan tepat sasaran, sehingga menggugah resonansi seluruh hadirin.",
+        options: [
+          { hanzi: "共鸣", pinyin: "gòngmíng", meaningId: "resonansi / perasaan senada" },
+          { hanzi: "质疑", pinyin: "zhìyí", meaningId: "keraguan / mempertanyakan" },
+          { hanzi: "冷漠", pinyin: "lěngmò", meaningId: "sikap acuh tak acuh" },
+          { hanzi: "分歧", pinyin: "fēnqí", meaningId: "perbedaan pendapat" },
+        ],
+        explanation: "「赢得共鸣」atau「引起共鸣」adalah frasa tingkat lanjut untuk 'mendapat resonansi emosional/intelektual dari pendengar'.",
+      },
+      {
+        id: "hsk7-1-5",
+        sentenceBefore: "人工智能技术的飞速发展，既带来了前所未有的机遇，也",
+        sentenceAfter: "着诸多伦理挑战。",
+        answer: "伴随",
+        answerPinyin: "bànsuí",
+        fullSentence: "人工智能技术的飞速发展，既带来了前所未有的机遇，也伴随着诸多伦理挑战。",
+        fullPinyin: "Réngōng zhìnéng jìshù de fēisù fāzhǎn, jì dàiláile qiánsuǒwèiyǒu de jīyù, yě bànsuízhe zhūduō lúnlǐ tiǎozhàn.",
+        meaningId: "Perkembangan pesat teknologi AI membawa peluang yang belum pernah ada sebelumnya, sekaligus diiringi berbagai tantangan etika.",
+        options: [
+          { hanzi: "伴随", pinyin: "bànsuí", meaningId: "diiringi / disertai" },
+          { hanzi: "抵消", pinyin: "dǐxiāo", meaningId: "saling meniadakan" },
+          { hanzi: "剥离", pinyin: "bōlí", meaningId: "memisahkan / mengelupas" },
+          { hanzi: "杜绝", pinyin: "dùjué", meaningId: "memberantas tuntas" },
+        ],
+        explanation: "「伴随着……」(diiringi oleh...) sangat sering dipakai dalam tulisan formal untuk menunjukkan dua fenomena yang muncul bersamaan.",
+      },
+    ],
+  },
+  {
+    hskLevel: 7,
+    stageNumber: 2,
+    title: "Idiom & Nuansa Bahasa",
+    subtitle: "Chengyu klasik dan pilihan kata bernuansa tinggi",
+    questions: [
+      {
+        id: "hsk7-2-1",
+        sentenceBefore: "面对突如其来的危机，团队成员没有惊慌失措，而是",
+        sentenceAfter: "地制定了应急方案。",
+        answer: "有条不紊",
+        answerPinyin: "yǒutiáo-bùwěn",
+        fullSentence: "面对突如其来的危机，团队成员没有惊慌失措，而是有条不紊地制定了应急方案。",
+        fullPinyin: "Miànduì tūrú-qílái de wēijī, tuánduì chéngyuán méiyǒu jīnghuāng-shīcuò, érshì yǒutiáo-bùwěn de zhìdìngle yìngjí fāng'àn.",
+        meaningId: "Menghadapi krisis mendadak, anggota tim tidak panik melainkan menyusun rencana darurat secara teratur dan rapi.",
+        options: [
+          { hanzi: "有条不紊", pinyin: "yǒutiáo-bùwěn", meaningId: "teratur dan sistematis" },
+          { hanzi: "杂乱无章", pinyin: "záluàn-wúzhāng", meaningId: "kacau balau tak beraturan" },
+          { hanzi: "一筹莫展", pinyin: "yīchóu-mòzhǎn", meaningId: "buntu tak punya akal" },
+          { hanzi: "半途而废", pinyin: "bàntú-érfèi", meaningId: "menyerah di tengah jalan" },
+        ],
+        explanation: "「有条不紊」menggambarkan pekerjaan yang dilakukan dengan sangat teratur, sistematis, dan tenang.",
+      },
+      {
+        id: "hsk7-2-2",
+        sentenceBefore: "学习一门外语并非一朝一夕之功，唯有",
+        sentenceAfter: "，才能真正融会贯通。",
+        answer: "持之以恒",
+        answerPinyin: "chízhī-yǐhéng",
+        fullSentence: "学习一门外语并非一朝一夕之功，唯有持之以恒，才能真正融会贯通。",
+        fullPinyin: "Xuéxí yī mén wàiyǔ bìngfēi yīzhāo-yīxī zhī gōng, wéiyǒu chízhī-yǐhéng, cáinéng zhēnzhèng rónghuì-guàntōng.",
+        meaningId: "Belajar bahasa asing bukanlah hasil sehari semalam; hanya dengan tekun dan konsisten barulah bisa benar-benar menguasainya menyeluruh.",
+        options: [
+          { hanzi: "持之以恒", pinyin: "chízhī-yǐhéng", meaningId: "tekun dan konsisten" },
+          { hanzi: "急于求成", pinyin: "jíyú-qiúchéng", meaningId: "terburu-buru ingin cepat berhasil" },
+          { hanzi: "浅尝辄止", pinyin: "qiǎncháng-zhézhǐ", meaningId: "mencoba sebentar lalu berhenti" },
+          { hanzi: "随波逐流", pinyin: "suíbō-zhúliú", meaningId: "ikut arus tanpa pendirian" },
+        ],
+        explanation: "「持之以恒」berarti mempertahankan usaha terus-menerus dengan konsisten, berpasangan alami dengan「并非一朝一夕之功」.",
+      },
+      {
+        id: "hsk7-2-3",
+        sentenceBefore: "两位专家对这一历史事件的解读大相径庭，但各自的论证都",
+        sentenceAfter: "。",
+        answer: "言之有理",
+        answerPinyin: "yánzhī-yǒulǐ",
+        fullSentence: "两位专家对这一历史事件的解读大相径庭，但各自的论证都言之有理。",
+        fullPinyin: "Liǎng wèi zhuānjiā duì zhè yī lìshǐ shìjiàn de jiědú dàxiāng-jìngtíng, dàn gèzì de lùnzhèng dōu yánzhī-yǒulǐ.",
+        meaningId: "Penafsiran kedua pakar atas peristiwa sejarah ini sangat berbeda, namun argumen masing-masing sama-sama masuk akal.",
+        options: [
+          { hanzi: "言之有理", pinyin: "yánzhī-yǒulǐ", meaningId: "masuk akal / beralasan" },
+          { hanzi: "无稽之谈", pinyin: "wújī-zhītán", meaningId: "omong kosong tanpa dasar" },
+          { hanzi: "自相矛盾", pinyin: "zìxiāng-máodùn", meaningId: "kontradiktif dengan diri sendiri" },
+          { hanzi: "夸夸其谈", pinyin: "kuākuā-qítán", meaningId: "membual kosong" },
+        ],
+        explanation: "Kata sambung「但」(tetapi) menunjukkan kontras: meski berbeda jauh (大相径庭), keduanya tetap「言之有理」(beralasan kuat).",
+      },
+      {
+        id: "hsk7-2-4",
+        sentenceBefore: "古人修筑水利工程时充分考虑了自然地形，真正做到了",
+        sentenceAfter: "。",
+        answer: "因地制宜",
+        answerPinyin: "yīndì-zhìyí",
+        fullSentence: "古人修筑水利工程时充分考虑了自然地形，真正做到了因地制宜。",
+        fullPinyin: "Gǔrén xiūzhù shuǐlì gōngchéng shí chōngfèn kǎolǜle zìrán dìxíng, zhēnzhèng zuòdàole yīndì-zhìyí.",
+        meaningId: "Saat membangun proyek pengairan, orang zaman dahulu mempertimbangkan kondisi alam setempat secara matang, benar-benar menyesuaikan dengan kondisi lokal.",
+        options: [
+          { hanzi: "因地制宜", pinyin: "yīndì-zhìyí", meaningId: "menyesuaikan dengan kondisi setempat" },
+          { hanzi: "墨守成规", pinyin: "mòshǒu-chéngguī", meaningId: "kaku mengikuti aturan lama" },
+          { hanzi: "画蛇添足", pinyin: "huàshé-tiānzú", meaningId: "melakukan tambahan yang sia-sia" },
+          { hanzi: "掩耳盗铃", pinyin: "yǎn'ěr-dàolíng", meaningId: "menipu diri sendiri" },
+        ],
+        explanation: "「因地制宜」(yīn dì zhì yí) adalah idiom penting HSK 7–9 yang berarti merancang solusi sesuai karakteristik kondisi lokal.",
+      },
+      {
+        id: "hsk7-2-5",
+        sentenceBefore: "细节往往决定成败，任何一个微小的疏忽都可能",
+        sentenceAfter: "。",
+        answer: "功亏一篑",
+        answerPinyin: "gōngkuī-yīkuì",
+        fullSentence: "细节往往决定成败，任何一个微小的疏忽都可能功亏一篑。",
+        fullPinyin: "Xìjié wǎngwǎng juédìng chéngbài, rènhé yīgè wēixiǎo de shūhū dōu kěnéng gōngkuī-yīkuì.",
+        meaningId: "Detail sering menentukan keberhasilan atau kegagalan; satu kelalaian kecil saja bisa menggagalkan usaha yang hampir rampung.",
+        options: [
+          { hanzi: "功亏一篑", pinyin: "gōngkuī-yīkuì", meaningId: "gagal di langkah terakhir" },
+          { hanzi: "锦上添花", pinyin: "jǐnshàng-tiānhuā", meaningId: "membuat yang sudah bagus makin sempurna" },
+          { hanzi: "水到渠成", pinyin: "shuǐdào-qúchéng", meaningId: "berhasil secara alami saat waktunya tiba" },
+          { hanzi: "一举两得", pinyin: "yījǔ-liǎngdé", meaningId: "sekali dayung dua pulau terlampaui" },
+        ],
+        explanation: "「功亏一篑」secara harfiah berarti 'membangun bukit kurang satu keranjang tanah', kiasan untuk gagal di tahap akhir karena kelalaian kecil.",
+      },
+    ],
+  },
 ];
 
 export function getStagesByHsk(hskLevel: HskLevel): FillBlankStage[] {
   return FILL_BLANK_STAGES.filter((s) => s.hskLevel === hskLevel).sort(
     (a, b) => a.stageNumber - b.stageNumber
+  );
+}
+
+const DEFAULT_UNIT_META: Record<number, { title: string; subtitle: string }> = {
+  1: { title: "Perkenalan & Dasar", subtitle: "Kosakata & pola kalimat inti" },
+  2: { title: "Percakapan Sehari-hari", subtitle: "Kebiasaan, perbandingan, dan rencana" },
+  3: { title: "Pengalaman & Aktivitas", subtitle: "Struktur kalimat menengah awal" },
+  4: { title: "Komunikasi & Pendapat", subtitle: "Diskusi, alasan, dan kosakata kerja" },
+  5: { title: "Budaya & Perspektif", subtitle: "Kosakata abstrak dan nuansa makna" },
+  6: { title: "Idiom & Formal", subtitle: "Chengyu dan diksi tingkat lanjut" },
+  7: { title: "Wacana Mahir", subtitle: "Retorika akademik dan chengyu klasik" },
+};
+
+export function getUnitsByHsk(hskLevel: HskLevel): FillBlankUnit[] {
+  const stages = getStagesByHsk(hskLevel);
+  const unitMap = new Map<number, FillBlankUnit>();
+
+  for (const stage of stages) {
+    const unitNum = stage.unitNumber ?? 1;
+    let unit = unitMap.get(unitNum);
+    if (!unit) {
+      const fallback = DEFAULT_UNIT_META[hskLevel] ?? {
+        title: `Level ${unitNum}`,
+        subtitle: "Latihan melengkapi kalimat",
+      };
+      unit = {
+        hskLevel,
+        unitNumber: unitNum,
+        title: stage.unitTitle ?? fallback.title,
+        subtitle: stage.unitSubtitle ?? fallback.subtitle,
+        stages: [],
+      };
+      unitMap.set(unitNum, unit);
+    }
+    unit.stages.push(stage);
+  }
+
+  return Array.from(unitMap.values()).sort(
+    (a, b) => a.unitNumber - b.unitNumber
   );
 }
 

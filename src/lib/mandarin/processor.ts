@@ -1,10 +1,21 @@
 import { pinyin } from "pinyin-pro";
 import { HSK_DICTIONARY } from "@/lib/mandarin/hsk-dict";
-import fullHskRaw from "@/lib/mandarin/hsk-2-full.json";
-import type { CaptionToken, CharBreakdown, HskLevel } from "@/types/mandarin";
+import fullHskRaw from "@/lib/mandarin/hsk-full.json";
+import {
+  HSK_LEVELS_BY_VERSION,
+  type CaptionToken,
+  type CharBreakdown,
+  type HskLevel,
+  type HskVersion,
+} from "@/types/mandarin";
 
-type FullHskMap = Record<string, [number, string]>;
-const FULL_HSK_DICT = fullHskRaw as unknown as FullHskMap;
+/**
+ * Unified HSK 2.0 + 3.0 dataset (11,470 words from complete-hsk-vocabulary):
+ * [hsk2Level (0..6), hsk3Level (0..7 where 7 = HSK 7-9), englishMeaning]
+ */
+export type FullHskEntry = [number, number, string];
+export type FullHskMap = Record<string, FullHskEntry>;
+export const FULL_HSK_DICT = fullHskRaw as unknown as FullHskMap;
 
 const CHINESE_CHAR_REGEX = /[\u4e00-\u9fff]/;
 const PUNCTUATION_REGEX = /^[\s\p{P}\p{S}]+$/u;
@@ -24,18 +35,113 @@ interface LookupResult {
   en: string;
 }
 
-function lookupWord(word: string): LookupResult | null {
+function extractLevelFromEntry(
+  full: FullHskEntry | undefined,
+  version: HskVersion
+): HskLevel | null {
+  if (!full) return null;
+  if (version === "3.0") {
+    const lvl3 = full[1];
+    return lvl3 >= 1 && lvl3 <= 7 ? (lvl3 as HskLevel) : null;
+  }
+  const lvl2 = full[0];
+  return lvl2 >= 1 && lvl2 <= 6 ? (lvl2 as HskLevel) : null;
+}
+
+function lookupWord(
+  word: string,
+  version: HskVersion = "3.0"
+): LookupResult | null {
   const local = HSK_DICTIONARY[word];
   const full = FULL_HSK_DICT[word];
   if (!local && !full) return null;
 
-  const fullLevel =
-    full && full[0] >= 1 && full[0] <= 6 ? (full[0] as HskLevel) : null;
-  const hsk: HskLevel | null = local?.hsk ?? fullLevel;
-  const en = local?.en || full?.[1] || "";
+  const fullLevel = extractLevelFromEntry(full, version);
+  const hsk: HskLevel | null =
+    version === "3.0"
+      ? fullLevel ?? (local?.hsk ?? null)
+      : local?.hsk ?? fullLevel;
+  const en = local?.en || full?.[2] || "";
   const id = local?.id || en;
 
   return { hsk, id, en };
+}
+
+/**
+ * Dynamically resolves the HSK level of a Hanzi word or character
+ * for the requested HSK version ("2.0" or "3.0").
+ */
+export function getWordHskLevel(
+  hanzi: string,
+  version: HskVersion = "3.0",
+  fallback?: HskLevel | null
+): HskLevel | null {
+  const trimmed = hanzi.trim();
+  if (!trimmed) return null;
+
+  const full = FULL_HSK_DICT[trimmed];
+  const local = HSK_DICTIONARY[trimmed];
+
+  if (version === "3.0") {
+    const lvl3 = extractLevelFromEntry(full, "3.0");
+    if (lvl3) return lvl3;
+    // Fallback to highest component character's HSK 3.0 level
+    const chars = Array.from(trimmed).filter(isChineseChar);
+    if (chars.length > 1) {
+      const charLevels = chars
+        .map((c) => extractLevelFromEntry(FULL_HSK_DICT[c], "3.0"))
+        .filter((l): l is HskLevel => l !== null);
+      if (charLevels.length > 0) {
+        return Math.max(...charLevels) as HskLevel;
+      }
+    }
+    return local?.hsk ?? fallback ?? null;
+  }
+
+  // HSK 2.0
+  const lvl2 = local?.hsk ?? extractLevelFromEntry(full, "2.0");
+  if (lvl2) return lvl2;
+
+  const chars = Array.from(trimmed).filter(isChineseChar);
+  if (chars.length > 1) {
+    const charLevels = chars
+      .map(
+        (c) =>
+          HSK_DICTIONARY[c]?.hsk ?? extractLevelFromEntry(FULL_HSK_DICT[c], "2.0")
+      )
+      .filter((l): l is HskLevel => l !== null);
+    if (charLevels.length > 0) {
+      return Math.max(...charLevels) as HskLevel;
+    }
+  }
+
+  if (fallback && fallback >= 1 && fallback <= 6) {
+    return fallback;
+  }
+  return null;
+}
+
+export function resolveCharsForVersion(
+  chars: CharBreakdown[] | undefined,
+  version: HskVersion
+): CharBreakdown[] {
+  if (!chars || chars.length === 0) return [];
+  return chars.map((ch) => ({
+    ...ch,
+    hsk_level: getWordHskLevel(ch.char, version, ch.hsk_level),
+  }));
+}
+
+export function resolveTokenForVersion(
+  token: CaptionToken,
+  version: HskVersion
+): CaptionToken {
+  if (token.is_punctuation) return token;
+  return {
+    ...token,
+    hsk_level: getWordHskLevel(token.text, version, token.hsk_level),
+    chars: token.chars ? resolveCharsForVersion(token.chars, version) : undefined,
+  };
 }
 
 const PARTICLE_DEFAULT_PINYIN: Record<string, string> = {
@@ -54,13 +160,14 @@ const PARTICLE_DEFAULT_PINYIN: Record<string, string> = {
  */
 export function buildCharBreakdown(
   word: string,
-  contextPinyins?: string[]
+  contextPinyins?: string[],
+  version: HskVersion = "3.0"
 ): CharBreakdown[] {
   const chars: CharBreakdown[] = [];
   const arr = Array.from(word);
   arr.forEach((ch, idx) => {
     if (!isChineseChar(ch)) return;
-    const entry = lookupWord(ch);
+    const entry = lookupWord(ch, version);
     const ctxPy = contextPinyins?.[idx]?.trim();
     const charPy =
       ctxPy ||
@@ -80,18 +187,19 @@ export function buildCharBreakdown(
 
 /**
  * Segments a Chinese sentence into word-level CaptionTokens using
- * Maximum Forward Matching against the 11,470-word Mandarin + HSK 2.0 dictionary,
+ * Maximum Forward Matching against the 11,470-word Mandarin + HSK 2.0/3.0 dictionary,
  * then fills context-aware Pinyin (from the full sentence via pinyin-pro),
  * HSK level, meanings, and char breakdown.
  */
-export function segmentAndAnnotate(sentence: string): {
+export function segmentAndAnnotate(
+  sentence: string,
+  version: HskVersion = "3.0"
+): {
   pinyin: string;
   tokens: CaptionToken[];
   detectedHsk: HskLevel;
 } {
   const chars = Array.from(sentence);
-  // Compute context-aware Pinyin array ONCE on the full sentence so polyphonic
-  // characters (多音字 like 了 le/liǎo, 的 de/dì, 还 hái/huán) get the exact right reading!
   const sentencePinyinArr = pinyin(sentence, {
     toneType: "symbol",
     type: "array",
@@ -125,7 +233,7 @@ export function segmentAndAnnotate(sentence: string): {
 
     // Try Maximum Forward Matching (up to MAX_WORD_LENGTH) across full 11,470-word dict
     let matchedWord = ch;
-    let matchedEntry = lookupWord(ch);
+    let matchedEntry = lookupWord(ch, version);
 
     for (
       let len = Math.min(MAX_WORD_LENGTH, chars.length - i);
@@ -133,7 +241,7 @@ export function segmentAndAnnotate(sentence: string): {
       len--
     ) {
       const candidate = chars.slice(i, i + len).join("");
-      const found = lookupWord(candidate);
+      const found = lookupWord(candidate, version);
       if (found) {
         matchedWord = candidate;
         matchedEntry = found;
@@ -143,15 +251,16 @@ export function segmentAndAnnotate(sentence: string): {
 
     const wordLen = Array.from(matchedWord).length;
     const contextPinyins = sentencePinyinArr.slice(i, i + wordLen);
-    // If single isolated particle still got literary reading when alone in a 1-char sentence
     if (wordLen === 1 && chars.length === 1 && PARTICLE_DEFAULT_PINYIN[matchedWord]) {
       contextPinyins[0] = PARTICLE_DEFAULT_PINYIN[matchedWord];
     }
 
-    const wordPinyin = contextPinyins.join(" ").trim() || pinyin(matchedWord, { toneType: "symbol" });
-    const charList = buildCharBreakdown(matchedWord, contextPinyins);
+    const wordPinyin =
+      contextPinyins.join(" ").trim() ||
+      pinyin(matchedWord, { toneType: "symbol" });
+    const charList = buildCharBreakdown(matchedWord, contextPinyins, version);
 
-    // Fallback HSK level from highest char HSK if whole word has no HSK 2.0 tag
+    // Fallback HSK level from highest char HSK if whole word has no HSK tag
     let hskLevel: HskLevel | null = matchedEntry?.hsk ?? null;
     if (!hskLevel && charList.length > 0) {
       const charLevels = charList
@@ -175,6 +284,7 @@ export function segmentAndAnnotate(sentence: string): {
   }
 
   const fullPinyin = pinyin(sentence, { toneType: "symbol" });
+  const maxLvl = version === "3.0" ? 7 : 6;
 
   const levels = tokens
     .map((t) => t.hsk_level)
@@ -182,7 +292,7 @@ export function segmentAndAnnotate(sentence: string): {
   const detectedHsk: HskLevel =
     levels.length > 0
       ? (Math.min(
-          6,
+          maxLvl,
           Math.max(
             1,
             Math.round(levels.reduce((a, b) => a + b, 0) / levels.length)
@@ -208,8 +318,11 @@ export interface VideoHskAnalysis {
   speechPace: "slow" | "normal" | "fast" | null;
 }
 
-const HSK_LEVEL_LIST: HskLevel[] = [1, 2, 3, 4, 5, 6];
 const COVERAGE_TARGET = 0.8;
+
+function makeEmptyLevelRecord(): Record<HskLevel, number> {
+  return { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+}
 
 /**
  * Analyzes a video's captions using token-frequency-weighted HSK coverage
@@ -221,16 +334,13 @@ export function analyzeVideoHsk(
     tokens: CaptionToken[];
     start_time?: number;
     end_time?: number;
-  }>
+  }>,
+  version: HskVersion = "3.0"
 ): VideoHskAnalysis {
-  const countsByLevel: Record<HskLevel, number> = {
-    1: 0,
-    2: 0,
-    3: 0,
-    4: 0,
-    5: 0,
-    6: 0,
-  };
+  const levelList = HSK_LEVELS_BY_VERSION[version];
+  const maxAllowed = version === "3.0" ? 7 : 6;
+
+  const countsByLevel = makeEmptyLevelRecord();
   const uniqueWords = new Set<string>();
   let totalWordTokens = 0;
   let taggedWordTokens = 0;
@@ -252,8 +362,9 @@ export function analyzeVideoHsk(
         if (isChineseChar(ch)) captionHanziCount++;
       }
 
-      if (tok.hsk_level && tok.hsk_level >= 1 && tok.hsk_level <= 6) {
-        countsByLevel[tok.hsk_level]++;
+      const resolvedLevel = getWordHskLevel(tok.text, version, tok.hsk_level);
+      if (resolvedLevel && resolvedLevel >= 1 && resolvedLevel <= maxAllowed) {
+        countsByLevel[resolvedLevel]++;
         taggedWordTokens++;
       } else {
         nonHskCount++;
@@ -271,25 +382,11 @@ export function analyzeVideoHsk(
     }
   }
 
-  const percentByLevel: Record<HskLevel, number> = {
-    1: 0,
-    2: 0,
-    3: 0,
-    4: 0,
-    5: 0,
-    6: 0,
-  };
-  const cumulativeCoverage: Record<HskLevel, number> = {
-    1: 0,
-    2: 0,
-    3: 0,
-    4: 0,
-    5: 0,
-    6: 0,
-  };
+  const percentByLevel = makeEmptyLevelRecord();
+  const cumulativeCoverage = makeEmptyLevelRecord();
 
   if (totalWordTokens > 0) {
-    for (const lvl of HSK_LEVEL_LIST) {
+    for (const lvl of levelList) {
       percentByLevel[lvl] = Math.round(
         (countsByLevel[lvl] / totalWordTokens) * 100
       );
@@ -302,19 +399,12 @@ export function analyzeVideoHsk(
       : 0;
 
   let recommendedLevel: HskLevel = 1;
-  const cumulativeRatio: Record<HskLevel, number> = {
-    1: 0,
-    2: 0,
-    3: 0,
-    4: 0,
-    5: 0,
-    6: 0,
-  };
+  const cumulativeRatio = makeEmptyLevelRecord();
 
   if (taggedWordTokens > 0) {
     let running = 0;
     let found = false;
-    for (const lvl of HSK_LEVEL_LIST) {
+    for (const lvl of levelList) {
       running += countsByLevel[lvl];
       const ratio = running / taggedWordTokens;
       cumulativeRatio[lvl] = ratio;
@@ -325,11 +415,10 @@ export function analyzeVideoHsk(
       }
     }
     if (!found) {
-      recommendedLevel = 6;
+      recommendedLevel = maxAllowed as HskLevel;
     }
   }
 
-  // Compute a helpful 1-step range suggestion (e.g. HSK 2–3 when HSK 2 already covers >= 65%)
   let minRange: HskLevel = recommendedLevel;
   let maxRange: HskLevel = recommendedLevel;
   if (taggedWordTokens > 0) {
@@ -339,7 +428,7 @@ export function analyzeVideoHsk(
     ) {
       minRange = (recommendedLevel - 1) as HskLevel;
     } else if (
-      recommendedLevel < 6 &&
+      recommendedLevel < maxAllowed &&
       cumulativeRatio[recommendedLevel] < 0.85
     ) {
       maxRange = (recommendedLevel + 1) as HskLevel;
@@ -375,7 +464,7 @@ export function analyzeVideoHsk(
 }
 
 /**
- * Estimates the recommended HSK 2.0 level (1–6) for a whole video
+ * Estimates the recommended HSK level for a whole video
  * based on token-frequency-weighted coverage (80% threshold).
  */
 export function estimateVideoHskLevel(
@@ -383,9 +472,10 @@ export function estimateVideoHskLevel(
     tokens: CaptionToken[];
     start_time?: number;
     end_time?: number;
-  }>
+  }>,
+  version: HskVersion = "3.0"
 ): HskLevel {
-  return analyzeVideoHsk(captions).recommendedLevel;
+  return analyzeVideoHsk(captions, version).recommendedLevel;
 }
 
 export interface ParsedSrtCaption {
@@ -409,7 +499,10 @@ function parseSrtTimestamp(ts: string): number {
   return Number((hours * 3600 + minutes * 60 + seconds).toFixed(3));
 }
 
-export function parseSrtContent(srtText: string): ParsedSrtCaption[] {
+export function parseSrtContent(
+  srtText: string,
+  version: HskVersion = "3.0"
+): ParsedSrtCaption[] {
   const normalized = srtText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
   if (!normalized) return [];
 
@@ -433,11 +526,10 @@ export function parseSrtContent(srtText: string): ParsedSrtCaption[] {
     const textLines = lines.slice(timeLineIdx + 1);
     if (textLines.length === 0) continue;
 
-    // Pick only lines containing Chinese characters (automatically strips English lines in bilingual SRTs)
     const chineseLines = textLines.filter((l) => CHINESE_CHAR_REGEX.test(l));
     const hanzi = chineseLines.length > 0 ? chineseLines.join(" ") : textLines[0];
 
-    const annotated = segmentAndAnnotate(hanzi);
+    const annotated = segmentAndAnnotate(hanzi, version);
 
     results.push({
       line_order: results.length + 1,

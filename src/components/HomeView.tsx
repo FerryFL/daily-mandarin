@@ -21,8 +21,9 @@ interface HomeViewProps {
 }
 
 export function HomeView({ configured, videos, loadError }: HomeViewProps) {
-  const { t } = usePreferences();
+  const { hskVersion, lang, t } = usePreferences();
   const [requestOpen, setRequestOpen] = useState(false);
+  const isEn = lang === "en";
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
@@ -37,12 +38,18 @@ export function HomeView({ configured, videos, loadError }: HomeViewProps) {
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60 text-[#FF5A5F] text-xs font-bold tracking-wide">
             <span className="w-1.5 h-1.5 rounded-full bg-[#FF5A5F]" />
-            {t.heroBadge}
+            {isEn
+              ? hskVersion === "3.0"
+                ? "Contextual Mandarin · HSK 3.0 (1–9)"
+                : "Contextual Mandarin · HSK 2.0 (1–6)"
+              : hskVersion === "3.0"
+                ? "Mandarin Kontekstual · HSK 3.0 (1–9)"
+                : "Mandarin Kontekstual · HSK 2.0 (1–6)"}
           </div>
 
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-[1.2]">
-            Belajar Mandarin dari{" "}
-            <span className="text-[#FF5A5F]">Drama &amp; Video Asli</span>
+            {t.heroTitlePrefix}{" "}
+            <span className="text-[#FF5A5F]">{t.heroTitleHighlight}</span>
           </h1>
 
           <p className="text-sm sm:text-base text-stone-600 dark:text-stone-300 leading-relaxed max-w-2xl">
@@ -64,7 +71,13 @@ export function HomeView({ configured, videos, loadError }: HomeViewProps) {
               className="group inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] hover:bg-stone-200/80 dark:hover:bg-[#30364D] border border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/50 text-stone-800 dark:text-stone-200 text-sm font-bold transition-colors"
             >
               <BookOpen className="w-4 h-4 text-[#FF5A5F]" />
-              Kosakata HSK 1–6
+              {isEn
+                ? hskVersion === "3.0"
+                  ? "HSK 1–9 Vocabulary"
+                  : "HSK 1–6 Vocabulary"
+                : hskVersion === "3.0"
+                  ? "Kosakata HSK 1–9"
+                  : "Kosakata HSK 1–6"}
               <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FF5A5F] group-hover:translate-x-0.5 transition-all" />
             </Link>
 
@@ -73,7 +86,7 @@ export function HomeView({ configured, videos, loadError }: HomeViewProps) {
               className="group inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] hover:bg-stone-200/80 dark:hover:bg-[#30364D] border border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/50 text-stone-800 dark:text-stone-200 text-sm font-bold transition-colors"
             >
               <Layers className="w-4 h-4 text-[#FF5A5F]" />
-              Flashcard
+              {isEn ? "Flashcards" : "Flashcard"}
               <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FF5A5F] group-hover:translate-x-0.5 transition-all" />
             </Link>
           </div>

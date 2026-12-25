@@ -30,14 +30,13 @@ export default function ShopPage() {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">
             <ShoppingBag className="w-4 h-4" />
-            <span>Toko Daily Mandarin</span>
+            <span>Toko Kawan Mandarin</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100">
-            Tukar Gems Kamu
+            Toko Gems
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-lg">
-            Gunakan Gems dari latihan, flashcard, dan nonton video untuk
-            melindungi streak belajarmu.
+            Tukar Gems untuk jaga streak belajarmu.
           </p>
         </div>
 
@@ -48,7 +47,7 @@ export default function ShopPage() {
               <Gem className="w-5 h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
               <div>
                 <p className="text-[10px] font-extrabold uppercase text-sky-600 dark:text-sky-400 leading-none">
-                  Saldo Gems
+                  Gems
                 </p>
                 <p className="text-lg font-extrabold text-sky-700 dark:text-sky-200 tabular-nums leading-tight mt-0.5">
                   {data.gems}
@@ -79,11 +78,10 @@ export default function ShopPage() {
           </div>
           <div className="space-y-1">
             <h2 className="text-lg font-extrabold text-stone-900 dark:text-stone-100">
-              Masuk untuk Menggunakan Toko
+              Masuk dulu ya
             </h2>
             <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-md mx-auto">
-              Fitur Streak, Gems, dan Streak Freeze hanya tersedia untuk akun
-              yang sudah login.
+              Login dengan Google untuk pakai Gems dan Streak Freeze.
             </p>
           </div>
           <Link
@@ -118,24 +116,23 @@ export default function ShopPage() {
                   </h3>
                   {user && data && (
                     <span className="px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-xs font-extrabold tabular-nums">
-                      Dimiliki: {data.streak_freezes} / {data.max_freezes}
+                      {data.streak_freezes}/{data.max_freezes}
                     </span>
                   )}
                 </div>
 
                 <p className="text-xs sm:text-sm font-medium text-stone-600 dark:text-stone-300 max-w-md leading-relaxed">
-                  Melindungi streak kamu secara otomatis jika kamu lupa belajar
-                  selama 2 hari berturut-turut. Streak tidak akan reset ke 0!
+                  Jaga streak tetap aman kalau sempat lupa belajar.
                 </p>
 
                 <div className="flex items-center gap-3 pt-1 text-[11px] font-bold text-stone-500 dark:text-stone-400">
                   <span className="inline-flex items-center gap-1">
                     <Shield className="w-3.5 h-3.5 text-sky-500" />
-                    Aktif otomatis saat dibutuhkan
+                    Aktif otomatis
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    Maksimal simpan {data?.max_freezes ?? 2}
+                    Maks. {data?.max_freezes ?? 2} slot
                   </span>
                 </div>
               </div>
@@ -187,7 +184,7 @@ export default function ShopPage() {
                     href="/practice"
                     className="text-[#FF5A5F] hover:underline"
                   >
-                    Cari di Latihan →
+                    Latihan →
                   </Link>
                 </p>
               )}
@@ -209,11 +206,11 @@ export default function ShopPage() {
             </div>
             <div>
               <p className="text-sm font-extrabold text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
-                <span>Item Baru Lainnya</span>
+                <span>Item Lainnya</span>
                 <Lock className="w-3.5 h-3.5 text-stone-400" />
               </p>
               <p className="text-xs text-stone-500 dark:text-stone-400">
-                Power-up latihan, tema profil, dan bonus lainnya sedang disiapkan.
+                Power-up &amp; tema baru segera hadir.
               </p>
             </div>
           </div>

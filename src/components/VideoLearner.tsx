@@ -25,7 +25,12 @@ import { useAuth } from "@/components/AuthProvider";
 import { useGamification } from "@/components/GamificationProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
-import { formatTime } from "@/lib/mandarin/processor";
+import {
+  analyzeVideoHsk,
+  formatTime,
+  getWordHskLevel,
+  resolveTokenForVersion,
+} from "@/lib/mandarin/processor";
 import { speakMandarin } from "@/lib/mandarin/tts";
 import {
   HSK_COLORS,
@@ -50,7 +55,7 @@ export function VideoLearner({
 }: VideoLearnerProps) {
   const { user } = useAuth();
   const { recordActivity } = useGamification();
-  const { t } = usePreferences();
+  const { hskVersion, t } = usePreferences();
   const toast = useToast();
   const playerRef = useRef<HybridPlayerHandle | null>(null);
   const isPlayingRef = useRef(false);
@@ -139,6 +144,21 @@ export function VideoLearner({
       })
       .catch(() => {});
   }, [user, video.id]);
+
+  const resolvedVideoHsk = useMemo(() => {
+    if (captions.length === 0) {
+      return {
+        level: video.hsk_level,
+        maxLevel: video.hsk_level_max ?? null,
+      };
+    }
+    const analysis = analyzeVideoHsk(captions, hskVersion);
+    const [minLvl, maxLvl] = analysis.suggestedRange;
+    return {
+      level: minLvl,
+      maxLevel: maxLvl > minLvl ? maxLvl : null,
+    };
+  }, [captions, hskVersion, video.hsk_level, video.hsk_level_max]);
 
   const activeSection = sections[selectedSectionIdx] ?? null;
   const sectionCaptions = useMemo(() => {
@@ -451,16 +471,17 @@ export function VideoLearner({
           showToast(`"${token.text}" ${t.toastWordRemoved}`);
         }
       } else {
+        const resolved = resolveTokenForVersion(token, hskVersion);
         const res = await fetch("/api/bookmarks/words", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            hanzi: token.text,
-            pinyin: token.pinyin,
-            meaning_id: token.meaning_id || "-",
-            meaning_en: token.meaning_en || null,
-            hsk_level: token.hsk_level,
-            chars: token.chars ?? [],
+            hanzi: resolved.text,
+            pinyin: resolved.pinyin,
+            meaning_id: resolved.meaning_id || "-",
+            meaning_en: resolved.meaning_en || null,
+            hsk_level: resolved.hsk_level,
+            chars: resolved.chars ?? [],
             context_sentence: caption?.hanzi ?? null,
             context_pinyin: caption?.pinyin ?? null,
             context_meaning_id: caption?.meaning_id ?? null,
@@ -664,8 +685,8 @@ export function VideoLearner({
               {video.title}
             </h1>
             <HskBadge
-              level={video.hsk_level}
-              maxLevel={video.hsk_level_max}
+              level={resolvedVideoHsk.level}
+              maxLevel={resolvedVideoHsk.maxLevel}
               size="sm"
             />
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-stone-200/80 dark:bg-[#262B3D] text-stone-700 dark:text-stone-300">
@@ -861,8 +882,13 @@ export function VideoLearner({
                           const saved = bookmarkedWords.has(tok.text);
                           const isSpokenNow =
                             isCurrent && tIdx === activeTokenIdx;
-                          const hskStyle = tok.hsk_level
-                            ? HSK_COLORS[tok.hsk_level]
+                          const resolvedTokLevel = getWordHskLevel(
+                            tok.text,
+                            hskVersion,
+                            tok.hsk_level
+                          );
+                          const hskStyle = resolvedTokLevel
+                            ? HSK_COLORS[resolvedTokLevel]
                             : null;
 
                           return (

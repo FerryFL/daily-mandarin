@@ -11,7 +11,7 @@ interface MandarinMascotProps {
 }
 
 /**
- * "Xiao Bao" (小宝) — Daily Mandarin's cute chubby panda mascot
+ * "Xiao Bao" (小宝) — Kawan Mandarin's cute chubby panda mascot
  * wearing a signature coral (#FF5A5F) scarf!
  */
 export function MandarinMascot({

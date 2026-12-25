@@ -17,11 +17,16 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
 import { speakMandarin } from "@/lib/mandarin/tts";
-import type { CharBreakdown, HskLevel } from "@/types/mandarin";
+import {
+  formatHskLevelLabel,
+  type CharBreakdown,
+  type HskLevel,
+} from "@/types/mandarin";
 
 interface HskWordItem {
   hanzi: string;
@@ -32,10 +37,10 @@ interface HskWordItem {
   chars: CharBreakdown[];
 }
 
-const HSK_LEVELS: HskLevel[] = [1, 2, 3, 4, 5, 6];
-
 export default function HskStudyPage() {
   const { user } = useAuth();
+  const { hskVersion, hskLevels, lang } = usePreferences();
+  const isEn = lang === "en";
   const toast = useToast();
 
   const [selectedLevel, setSelectedLevel] = useState<HskLevel | "all">(1);
@@ -83,12 +88,23 @@ export default function HskStudyPage() {
       .catch(() => {});
   }, [user]);
 
+  // Reset level 7 if user switches to HSK 2.0
+  useEffect(() => {
+    if (hskVersion === "2.0" && selectedLevel === 7) {
+      setSelectedLevel(6);
+      setPage(1);
+    }
+  }, [hskVersion, selectedLevel]);
+
   // Fetch HSK words page
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    const effectiveLevel =
+      hskVersion === "2.0" && selectedLevel === 7 ? 6 : selectedLevel;
     const params = new URLSearchParams({
-      level: String(selectedLevel),
+      version: hskVersion,
+      level: String(effectiveLevel),
       page: String(page),
       limit: "40",
     });
@@ -110,7 +126,7 @@ export default function HskStudyPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedLevel, debouncedSearch, page]);
+  }, [hskVersion, selectedLevel, debouncedSearch, page]);
 
   const selectedWord = selectedIdx !== null ? items[selectedIdx] ?? null : null;
 
@@ -121,7 +137,11 @@ export default function HskStudyPage() {
   const handleToggleBookmark = useCallback(
     async (word: HskWordItem) => {
       if (!user) {
-        toast.info("Masuk dengan Google dulu untuk menyimpan Bookmark ya!");
+        toast.info(
+          isEn
+            ? "Sign in with Google first to save Bookmarks!"
+            : "Masuk dengan Google dulu untuk menyimpan Bookmark ya!"
+        );
         return;
       }
       setBookmarkLoading(true);
@@ -139,7 +159,11 @@ export default function HskStudyPage() {
               next.delete(word.hanzi);
               return next;
             });
-            toast.success(`"${word.hanzi}" dihapus dari Bookmark.`);
+            toast.success(
+              isEn
+                ? `"${word.hanzi}" removed from Bookmarks.`
+                : `"${word.hanzi}" dihapus dari Bookmark.`
+            );
           }
         } else {
           const res = await fetch("/api/bookmarks/words", {
@@ -156,14 +180,18 @@ export default function HskStudyPage() {
           });
           if (res.ok) {
             setBookmarkedWords((prev) => new Set(prev).add(word.hanzi));
-            toast.success(`"${word.hanzi}" disimpan ke Bookmark & Flashcard!`);
+            toast.success(
+              isEn
+                ? `"${word.hanzi}" saved to Bookmarks & Flashcards!`
+                : `"${word.hanzi}" disimpan ke Bookmark & Flashcard!`
+            );
           }
         }
       } finally {
         setBookmarkLoading(false);
       }
     },
-    [user, bookmarkedWords, toast]
+    [user, bookmarkedWords, toast, isEn]
   );
 
   return (
@@ -171,18 +199,39 @@ export default function HskStudyPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100 flex items-center gap-2.5">
-            <BookOpen className="w-7 h-7 text-[#FF5A5F]" />
-            Kosakata HSK 1–6
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100 flex items-center gap-2.5">
+              <BookOpen className="w-7 h-7 text-[#FF5A5F]" />
+              {isEn
+                ? hskVersion === "3.0"
+                  ? "HSK 1–9 Vocabulary"
+                  : "HSK 1–6 Vocabulary"
+                : hskVersion === "3.0"
+                  ? "Kosakata HSK 1–9"
+                  : "Kosakata HSK 1–6"}
+            </h1>
+            <Link
+              href="/setting"
+              title={
+                isEn
+                  ? "Change HSK standard in Settings"
+                  : "Ubah standar HSK di Pengaturan"
+              }
+              className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-50 dark:bg-rose-950/50 text-[#FF5A5F] border border-rose-200 dark:border-rose-900 hover:bg-rose-100 dark:hover:bg-rose-950 transition-colors"
+            >
+              HSK {hskVersion}
+            </Link>
+          </div>
           <p className="text-sm text-stone-500 dark:text-stone-400 mt-1">
-            Pelajari seluruh kosakata resmi HSK 2.0 dalam bentuk kartu — klik kartu mana saja untuk dengar pelafalan &amp; latihan tulis Hanzi!
+            Kenalan sama kosakata Mandarin.
           </p>
         </div>
 
         {!loading && (
           <span className="text-xs font-extrabold px-3 py-1.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 self-start sm:self-auto">
-            Menampilkan {total.toLocaleString("id-ID")} kata
+            {isEn
+              ? `Showing ${total.toLocaleString("en-US")} words`
+              : `Menampilkan ${total.toLocaleString("id-ID")} kata`}
           </span>
         )}
       </div>
@@ -203,9 +252,9 @@ export default function HskStudyPage() {
                   : "bg-stone-100 dark:bg-[#1D2130] text-stone-700 dark:text-stone-200 border-stone-200 dark:border-[#343B54] hover:bg-stone-200 dark:hover:bg-[#30364D]"
               }`}
             >
-              Semua
+              {isEn ? "All" : "Semua"}
             </button>
-            {HSK_LEVELS.map((lvl) => (
+            {hskLevels.map((lvl) => (
               <button
                 key={lvl}
                 type="button"
@@ -219,7 +268,7 @@ export default function HskStudyPage() {
                     : "bg-stone-100 dark:bg-[#1D2130] text-stone-700 dark:text-stone-200 border-stone-200 dark:border-[#343B54] hover:bg-stone-200 dark:hover:bg-[#30364D]"
                 }`}
               >
-                HSK {lvl}
+                {formatHskLevelLabel(lvl)}
                 {counts && (
                   <span className="opacity-75 text-[10px] ml-1">
                     ({counts[lvl]})
@@ -262,7 +311,7 @@ export default function HskStudyPage() {
               ) : (
                 <EyeOff className="w-3.5 h-3.5" />
               )}
-              Arti
+              {isEn ? "Meaning" : "Arti"}
             </button>
           </div>
         </div>
@@ -274,7 +323,11 @@ export default function HskStudyPage() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Cari Hanzi, Pinyin, atau arti..."
+            placeholder={
+              isEn
+                ? "Search Hanzi, Pinyin, or meaning..."
+                : "Cari Hanzi, Pinyin, atau arti..."
+            }
             className="w-full pl-10 pr-3.5 py-2.5 text-sm font-medium rounded-2xl border-2 border-stone-200 dark:border-[#343B54] bg-[#F8F7F5] dark:bg-[#1D2130] text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:bg-white dark:focus:bg-[#191D2A] focus:outline-none focus:border-[#FF5A5F]"
           />
         </div>
@@ -293,10 +346,12 @@ export default function HskStudyPage() {
       ) : items.length === 0 ? (
         <div className="bg-white dark:bg-[#262B3D] rounded-3xl border-2 border-stone-200 dark:border-[#343B54] p-12 text-center space-y-2">
           <p className="font-extrabold text-stone-800 dark:text-stone-100">
-            Kata tidak ditemukan 😅
+            {isEn ? "No words found 😅" : "Kata tidak ditemukan 😅"}
           </p>
           <p className="text-sm text-stone-500 dark:text-stone-400">
-            Coba kata kunci lain atau pilih tab &quot;Semua&quot;.
+            {isEn
+              ? 'Try another keyword or select the "All" tab.'
+              : 'Coba kata kunci lain atau pilih tab "Semua".'}
           </p>
         </div>
       ) : (
@@ -325,7 +380,7 @@ export default function HskStudyPage() {
                         e.stopPropagation();
                         speak(word.hanzi);
                       }}
-                      title="Dengarkan"
+                      title={isEn ? "Listen" : "Dengarkan"}
                       className="p-1.5 rounded-xl text-stone-400 hover:text-[#FF5A5F] hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
@@ -347,7 +402,9 @@ export default function HskStudyPage() {
                 {showMeaning ? (
                   <div className="pt-2 border-t border-stone-100 dark:border-[#343B54] flex items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-stone-600 dark:text-stone-300 line-clamp-1">
-                      {word.meaning_id}
+                      {isEn
+                        ? word.meaning_en || word.meaning_id
+                        : word.meaning_id}
                     </p>
                     <PenTool className="w-3.5 h-3.5 text-stone-400 group-hover:text-[#FF5A5F] shrink-0" />
                   </div>
@@ -375,11 +432,11 @@ export default function HskStudyPage() {
             className="inline-flex items-center gap-1 px-4 py-2 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
-            Sebelumnya
+            {isEn ? "Previous" : "Sebelumnya"}
           </button>
 
           <span className="text-xs font-extrabold text-stone-600 dark:text-stone-300 tabular-nums">
-            Halaman {page} / {totalPages}
+            {isEn ? `Page ${page} / ${totalPages}` : `Halaman ${page} / ${totalPages}`}
           </span>
 
           <button
@@ -391,7 +448,7 @@ export default function HskStudyPage() {
             }}
             className="inline-flex items-center gap-1 px-4 py-2 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] disabled:opacity-40 cursor-pointer"
           >
-            Berikutnya
+            {isEn ? "Next" : "Berikutnya"}
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
@@ -418,7 +475,7 @@ export default function HskStudyPage() {
                   <button
                     type="button"
                     onClick={() => speak(selectedWord.hanzi)}
-                    title="Dengarkan pelafalan"
+                    title={isEn ? "Listen to pronunciation" : "Dengarkan pelafalan"}
                     className="p-2 rounded-full bg-stone-100 dark:bg-[#1D2130] text-stone-700 dark:text-stone-200 hover:text-[#FF5A5F] cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
@@ -441,17 +498,21 @@ export default function HskStudyPage() {
             <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
               <div>
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400">
-                  Arti
+                  {isEn ? "Meaning" : "Arti"}
                 </span>
                 <p className="mt-1 text-base font-extrabold text-stone-900 dark:text-stone-100">
-                  {selectedWord.meaning_id}
+                  {isEn
+                    ? selectedWord.meaning_en || selectedWord.meaning_id
+                    : selectedWord.meaning_id}
                 </p>
               </div>
 
               {selectedWord.chars.length > 1 && (
                 <div className="pt-3 border-t border-stone-200 dark:border-[#343B54]">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400 block mb-2">
-                    Bedah Karakter ({selectedWord.chars.length} huruf)
+                    {isEn
+                      ? `Character Breakdown (${selectedWord.chars.length} chars)`
+                      : `Bedah Karakter (${selectedWord.chars.length} huruf)`}
                   </span>
                   <div className="grid grid-cols-1 gap-1.5">
                     {selectedWord.chars.map((ch, i) => (
@@ -468,7 +529,7 @@ export default function HskStudyPage() {
                               {ch.pinyin}
                             </div>
                             <div className="text-xs text-stone-600 dark:text-stone-300">
-                              {ch.meaning_id || "-"}
+                              {(isEn ? ch.meaning_en || ch.meaning_id : ch.meaning_id) || "-"}
                             </div>
                           </div>
                         </div>
@@ -483,7 +544,9 @@ export default function HskStudyPage() {
               <div className="pt-3 border-t border-stone-200 dark:border-[#343B54] space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-stone-700 dark:text-stone-200">
                   <PenTool className="w-3.5 h-3.5 text-[#FF5A5F]" />
-                  Latihan Tulis Hanzi (Free Handwriting)
+                  {isEn
+                    ? "Hanzi Writing Practice (Free Handwriting)"
+                    : "Latihan Tulis Hanzi (Free Handwriting)"}
                 </div>
                 <div className="p-3 rounded-2xl bg-[#F8F7F5] dark:bg-[#1E2230] border border-stone-200 dark:border-[#343B54]">
                   <HanziScratchpad hanzi={selectedWord.hanzi} size={210} />
@@ -498,7 +561,7 @@ export default function HskStudyPage() {
                 disabled={selectedIdx <= 0}
                 onClick={() => setSelectedIdx((i) => (i !== null ? Math.max(0, i - 1) : null))}
                 className="p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 disabled:opacity-40 cursor-pointer"
-                title="Kata sebelumnya"
+                title={isEn ? "Previous word" : "Kata sebelumnya"}
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -517,12 +580,12 @@ export default function HskStudyPage() {
                   {bookmarkedWords.has(selectedWord.hanzi) ? (
                     <>
                       <BookmarkCheck className="w-4 h-4" />
-                      Tersimpan
+                      {isEn ? "Saved" : "Tersimpan"}
                     </>
                   ) : (
                     <>
                       <Bookmark className="w-4 h-4" />
-                      Simpan Bookmark
+                      {isEn ? "Save Bookmark" : "Simpan Bookmark"}
                     </>
                   )}
                 </button>
@@ -532,7 +595,7 @@ export default function HskStudyPage() {
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold bg-[#FF5A5F] border-b-4 border-rose-700 text-white"
                 >
                   <LogIn className="w-4 h-4" />
-                  Masuk untuk Simpan
+                  {isEn ? "Sign In to Save" : "Masuk untuk Simpan"}
                 </Link>
               )}
 
@@ -545,7 +608,7 @@ export default function HskStudyPage() {
                   )
                 }
                 className="p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 disabled:opacity-40 cursor-pointer"
-                title="Kata berikutnya"
+                title={isEn ? "Next word" : "Kata berikutnya"}
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

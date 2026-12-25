@@ -221,7 +221,7 @@ export default function AdminDashboardPage() {
           }`}
         >
           <Film className="w-4 h-4" />
-          Daftar Video
+          Video
           <span
             className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
               activeTab === "videos"
@@ -243,7 +243,7 @@ export default function AdminDashboardPage() {
           }`}
         >
           <Inbox className="w-4 h-4" />
-          Request User
+          Request
           {pendingRequestCount > 0 ? (
             <span
               className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
@@ -370,10 +370,10 @@ export default function AdminDashboardPage() {
         <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] p-12 text-center space-y-2">
           <Inbox className="w-10 h-10 text-stone-400 mx-auto" />
           <p className="font-bold text-stone-800 dark:text-stone-100">
-            Belum ada request video dari user
+            Belum ada request
           </p>
           <p className="text-sm text-stone-500 dark:text-stone-400 max-w-md mx-auto">
-            Saat user mengirim link YouTube atau drama China dari beranda, daftarnya akan muncul di sini.
+            Request video dari user akan muncul di sini.
           </p>
         </div>
       ) : (
@@ -500,7 +500,7 @@ export default function AdminDashboardPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F]/60 text-xs font-bold transition-colors"
                     >
                       <Download className="w-3.5 h-3.5 text-[#FF5A5F]" />
-                      Cari SRT (DownSub)
+                      Cari SRT
                     </a>
 
                     <a

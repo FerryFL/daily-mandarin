@@ -9,7 +9,7 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { Navbar } from "@/components/Navbar";
 
 export const metadata: Metadata = {
-  title: "Daily Mandarin — Belajar Mandarin dari Video & Drama",
+  title: "Kawan Mandarin — Belajar Mandarin Tanpa Bosan lewat Drama & Video Asli",
   description:
     "Belajar bahasa Mandarin interaktif dari klip drama & video dengan caption Hanzi, Pinyin, arti Bahasa Indonesia, klasifikasi HSK 1–6, dan bookmark kosakata.",
   other: {
@@ -38,7 +38,7 @@ export default function RootLayout({
                   <NavigationProgress />
                 </Suspense>
                 <Navbar />
-                <main className="flex-1 pb-24 md:pb-0">{children}</main>
+                <main className="flex-1 pb-28 md:pb-0 md:pr-72 lg:pr-80">{children}</main>
               </GamificationProvider>
             </AuthProvider>
           </ToastProvider>

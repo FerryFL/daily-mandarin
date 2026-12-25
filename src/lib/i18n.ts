@@ -3,7 +3,7 @@ import type { DisplayLang } from "@/types/mandarin";
 export const TRANSLATIONS = {
   en: {
     // Navbar
-    tagline: "Watch · Tap Hanzi · Master! ✨",
+    tagline: "Your Mandarin Companion",
     navBookmarks: "Bookmarks",
     navAdmin: "Admin",
     signIn: "Sign In",
@@ -13,10 +13,11 @@ export const TRANSLATIONS = {
     toggleLangTitle: "Switch Language (EN / ID)",
 
     // Home
-    heroBadge: "Fun Mandarin Learning · HSK 1–6",
-    heroTitle: "Watch Dramas, Tap Hanzi, Understand Instantly! 🎬✨",
-    heroSubtitle:
-      "Videos are split into bite-sized sections so you never feel overwhelmed. Tap any Hanzi word anytime to see Pinyin, English/Indonesian meaning, HSK level, and save to Bookmarks.",
+    heroBadge: "Contextual Mandarin · HSK 1–6",
+    heroTitlePrefix: "Learn Mandarin the Fun Way Through",
+    heroTitleHighlight: "Real Dramas & Videos",
+    heroTitle: "Learn Mandarin the Fun Way Through Real Dramas & Videos",
+    heroSubtitle: "Just watch, until Mandarin slowly starts to make sense.",
     dbNotConnectedTitle: "Database Not Connected",
     dbNotConnectedDesc:
       "Make sure DATABASE_URL is set in .env, then run npm run db:push.",
@@ -87,7 +88,7 @@ export const TRANSLATIONS = {
     signInWithGoogle: "Sign In with Google",
 
     // Login Page
-    loginBadge: "Welcome to Daily Mandarin!",
+    loginBadge: "Welcome to Kawan Mandarin!",
     loginTitle: "Sign In to Save Your Progress",
     loginSubtitle:
       "Save your favorite Hanzi vocabulary with drama sentence context — just 1 click with Google.",
@@ -115,7 +116,7 @@ export const TRANSLATIONS = {
   },
   id: {
     // Navbar
-    tagline: "Nonton · Klik Hanzi · Jago! ✨",
+    tagline: "Teman Belajar Mandarin",
     navBookmarks: "Bookmark",
     navAdmin: "Admin",
     signIn: "Masuk",
@@ -125,10 +126,11 @@ export const TRANSLATIONS = {
     toggleLangTitle: "Ganti Bahasa (EN / ID)",
 
     // Home
-    heroBadge: "Belajar Mandarin Seru · HSK 1–6",
-    heroTitle: "Nonton Drama, Klik Hanzi, Langsung Paham! 🎬✨",
-    heroSubtitle:
-      "Video dibagi per section pendek biar nggak kewalahan. Klik kata Hanzi kapan saja untuk lihat Pinyin, arti Bahasa Indonesia, level HSK, dan simpan ke Bookmark.",
+    heroBadge: "Mandarin Kontekstual · HSK 1–6",
+    heroTitlePrefix: "Belajar Mandarin Tanpa Bosan lewat",
+    heroTitleHighlight: "Drama & Video Asli",
+    heroTitle: "Belajar Mandarin Tanpa Bosan lewat Drama & Video Asli",
+    heroSubtitle: "Nonton sampai pelan-pelan ngerti Mandarin.",
     dbNotConnectedTitle: "Database Belum Terhubung",
     dbNotConnectedDesc:
       "Pastikan DATABASE_URL sudah diisi di .env lalu jalankan npm run db:push.",
@@ -180,8 +182,7 @@ export const TRANSLATIONS = {
 
     // Bookmarks Page
     bookmarksTitle: "Bookmark Saya ⭐",
-    bookmarksSubtitle:
-      "Kosakata tersimpan lengkap dengan konteks kalimat video — siap jadi bahan Flashcard!",
+    bookmarksSubtitle: "Kosakata/Video yang telah disimpan",
     flashcardSoon: "Flashcard (Segera)",
     tabHanziWords: "Kosakata Hanzi",
     tabSavedVideos: "Video Tersimpan",
@@ -199,7 +200,7 @@ export const TRANSLATIONS = {
     signInWithGoogle: "Masuk dengan Google",
 
     // Login Page
-    loginBadge: "Selamat Datang di Daily Mandarin!",
+    loginBadge: "Selamat Datang di Kawan Mandarin!",
     loginTitle: "Masuk untuk Simpan Progresmu",
     loginSubtitle:
       "Simpan kosakata Hanzi favorit lengkap dengan kalimat konteksnya dari drama — cukup 1 klik pakai akun Google.",
@@ -209,19 +210,18 @@ export const TRANSLATIONS = {
     continueAsGuest: "Lanjut sebagai Guest →",
 
     // Admin Page
-    adminOnlyTitle: "Akses Khusus Admin",
+    adminOnlyTitle: "Khusus Admin",
     adminPromotePrefix: "Akun",
     adminPromoteSuffix:
-      "saat ini berstatus user biasa. Untuk menjadikan akun ini Admin, jalankan query berikut di database kamu:",
+      "belum memiliki akses Admin. Jalankan query ini di database untuk mengaktifkannya:",
     adminSignInPrompt:
-      "Silakan masuk dengan akun Google Admin untuk mengelola video dan caption.",
-    adminTitle: "Panel Admin 🎬",
-    adminSubtitle: "Kelola video drama, pembagian section, import SRT, dan klasifikasi HSK.",
-    addNewVideo: "Tambah Video Baru",
+      "Masuk dengan akun Admin untuk mengakses halaman ini.",
+    adminTitle: "Panel Admin",
+    adminSubtitle: "Kelola video, subtitle, dan request user.",
+    addNewVideo: "Tambah Video",
     noVideosAdmin: "Belum ada video",
-    noVideosAdminDesc:
-      "Mulai tambahkan video YouTube atau upload file MP4 beserta subtitle SRT-nya.",
-    addFirstVideo: "Tambah Video Pertama",
+    noVideosAdminDesc: "Tambahkan video YouTube atau upload MP4.",
+    addFirstVideo: "Tambah Video",
     edit: "Edit",
     published: "Published",
     draft: "Draft",

@@ -12,14 +12,26 @@ import {
   Play,
   ShoppingBag,
   Snowflake,
-  Trophy,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useGamification } from "@/components/GamificationProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
+
+const DAY_LABEL_EN: Record<string, string> = {
+  Min: "Sun",
+  Sen: "Mon",
+  Sel: "Tue",
+  Rab: "Wed",
+  Kam: "Thu",
+  Jum: "Fri",
+  Sab: "Sat",
+};
 
 export function StreakMenu() {
   const { user, loading: authLoading } = useAuth();
   const { data, loading } = useGamification();
+  const { lang } = usePreferences();
+  const isEn = lang === "en";
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -61,8 +73,8 @@ export function StreakMenu() {
   const quickMissions = [
     {
       key: "fill_blank" as const,
-      label: "Latihan Kalimat",
-      desc: "Selesaikan 1 level",
+      label: isEn ? "Sentence Practice" : "Latihan Kalimat",
+      desc: isEn ? "Complete 1 level" : "Selesaikan 1 level",
       href: "/practice",
       icon: Gamepad2,
       gems: 15,
@@ -70,8 +82,8 @@ export function StreakMenu() {
     },
     {
       key: "flashcard" as const,
-      label: "Flashcard",
-      desc: "Review minimal 5 kartu",
+      label: isEn ? "Flashcards" : "Flashcard",
+      desc: isEn ? "Review at least 5 cards" : "Review minimal 5 kartu",
       href: "/flashcards",
       icon: Layers,
       gems: 10,
@@ -79,8 +91,8 @@ export function StreakMenu() {
     },
     {
       key: "video" as const,
-      label: "Tonton Video",
-      desc: "Nonton 45 dtk / 1 bagian",
+      label: isEn ? "Watch Video" : "Tonton Video",
+      desc: isEn ? "Watch 45s / 1 section" : "Nonton 45 dtk / 1 bagian",
       href: "/",
       icon: Play,
       gems: 10,
@@ -95,12 +107,12 @@ export function StreakMenu() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label="Detail Streak dan Gems"
+        aria-label={isEn ? "Streak & Gems Details" : "Detail Streak dan Gems"}
         className="inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer"
       >
         {/* Streak Pill */}
         <span
-          title="Streak Harian"
+          title={isEn ? "Daily Streak" : "Streak Harian"}
           className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold ${
             isActiveToday
               ? "bg-gradient-to-r from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/25"
@@ -123,7 +135,7 @@ export function StreakMenu() {
 
         {/* Gems Pill */}
         <span
-          title="Saldo Gems"
+          title={isEn ? "Gems Balance" : "Saldo Gems"}
           className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
         >
           <Gem className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
@@ -134,61 +146,56 @@ export function StreakMenu() {
       {/* Clean, Informative Popover */}
       {open && (
         <div className="absolute right-0 mt-2.5 w-[300px] sm:w-[320px] rounded-3xl bg-white dark:bg-[#23283A] border border-stone-200/90 dark:border-[#343B54] shadow-2xl p-4 z-50 space-y-4">
-          {/* Hero Streak Header */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+          {/* Centered Hero Streak Header with subtle symmetrical accents */}
+          <div className="flex items-center justify-center gap-3.5 py-1">
+            <div
+              aria-hidden="true"
+              className="flex-1 flex items-center justify-end gap-1.5"
+            >
+              <span
+                className={`h-[2px] flex-1 rounded-full ${
                   isActiveToday
-                    ? "bg-gradient-to-br from-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/25"
-                    : isGracePeriod
-                    ? "bg-amber-100 dark:bg-amber-950/60 text-amber-500"
-                    : "bg-stone-100 dark:bg-[#1B1F2E] text-stone-400"
+                    ? "bg-gradient-to-r from-transparent to-orange-400/45"
+                    : "bg-gradient-to-r from-transparent to-stone-300/60 dark:to-stone-600/50"
                 }`}
-              >
-                <Flame
-                  className={`w-6 h-6 ${
-                    isActiveToday
-                      ? "fill-amber-200 text-amber-100"
-                      : isGracePeriod
-                      ? "fill-amber-400/50"
-                      : ""
-                  }`}
-                />
-              </div>
-              <div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-xl font-extrabold text-stone-900 dark:text-stone-100 tabular-nums leading-none">
-                    {data.current_streak}
-                  </span>
-                  <span className="text-xs font-bold text-stone-500 dark:text-stone-400">
-                    hari streak
-                  </span>
-                </div>
-                <p className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 inline-flex items-center gap-1 mt-1">
-                  <Trophy className="w-3 h-3 text-amber-500" />
-                  Rekor {data.longest_streak} hari · ❄️ {data.streak_freezes}/
-                  {data.max_freezes} Freeze
-                </p>
-              </div>
+              />
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isActiveToday
+                    ? "bg-orange-400/70"
+                    : "bg-stone-300 dark:bg-stone-600"
+                }`}
+              />
             </div>
 
-            {/* Status Pill */}
-            <span
-              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
-                isActiveToday
-                  ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
-                  : isGracePeriod
-                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
-                  : "bg-stone-100 dark:bg-[#1B1F2E] text-stone-500 dark:text-stone-400"
-              }`}
+            <div className="flex items-baseline gap-1.5 shrink-0">
+              <span className="text-2xl font-extrabold text-stone-900 dark:text-stone-100 tabular-nums leading-none">
+                {data.current_streak}
+              </span>
+              <span className="text-sm font-bold text-stone-500 dark:text-stone-400">
+                hari
+              </span>
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="flex-1 flex items-center justify-start gap-1.5"
             >
-              {isActiveToday
-                ? "Aktif ✓"
-                : isGracePeriod
-                ? "Tenggang!"
-                : "Belum aktif"}
-            </span>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isActiveToday
+                    ? "bg-rose-400/70"
+                    : "bg-stone-300 dark:bg-stone-600"
+                }`}
+              />
+              <span
+                className={`h-[2px] flex-1 rounded-full ${
+                  isActiveToday
+                    ? "bg-gradient-to-l from-transparent to-rose-400/45"
+                    : "bg-gradient-to-l from-transparent to-stone-300/60 dark:to-stone-600/50"
+                }`}
+              />
+            </div>
           </div>
 
           {/* 7-Day Minimal Dots */}
@@ -225,7 +232,7 @@ export function StreakMenu() {
                         : "text-stone-400 dark:text-stone-500"
                     }`}
                   >
-                    {day.label}
+                    {isEn ? (DAY_LABEL_EN[day.label] ?? day.label) : day.label}
                   </span>
                 </div>
               );
@@ -236,10 +243,10 @@ export function StreakMenu() {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between px-0.5">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-stone-500">
-                Misi Hari Ini
+                {isEn ? "Today's Missions" : "Misi Hari Ini"}
               </span>
               <span className="text-[10px] font-semibold text-stone-400 dark:text-stone-500">
-                Pilih 1 untuk Streak 🔥
+                {isEn ? "Pick 1 for Streak 🔥" : "Pilih 1 untuk Streak 🔥"}
               </span>
             </div>
 
@@ -324,7 +331,7 @@ export function StreakMenu() {
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] shrink-0">
               <ShoppingBag className="w-3.5 h-3.5 text-sky-500" />
-              <span>Toko</span>
+              <span>{isEn ? "Shop" : "Toko"}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </span>
           </Link>

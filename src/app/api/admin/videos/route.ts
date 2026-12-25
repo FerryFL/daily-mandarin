@@ -69,14 +69,14 @@ export async function POST(req: NextRequest) {
       ? Math.min(MAX_CLIP_SECONDS, Math.round(Number(video.duration_seconds)))
       : null;
 
-  const hskLevel = Math.min(6, Math.max(1, Number(video.hsk_level) || 1));
+  const hskLevel = Math.min(7, Math.max(1, Number(video.hsk_level) || 1));
   const rawHskMax =
     video.hsk_level_max != null && video.hsk_level_max !== ""
       ? Number(video.hsk_level_max)
       : null;
   const hskLevelMax =
     rawHskMax != null && Number.isFinite(rawHskMax) && rawHskMax > hskLevel
-      ? Math.min(6, Math.round(rawHskMax))
+      ? Math.min(7, Math.round(rawHskMax))
       : null;
 
   const client = await getPool().connect();

@@ -20,20 +20,21 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useGamification } from "@/components/GamificationProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
-import { formatTime } from "@/lib/mandarin/processor";
+import { formatTime, getWordHskLevel } from "@/lib/mandarin/processor";
 import { speakMandarin } from "@/lib/mandarin/tts";
-import type {
-  CharBreakdown,
-  HskLevel,
-  MandarinWordBookmark,
+import {
+  formatHskLevelLabel,
+  type CharBreakdown,
+  type HskLevel,
+  type MandarinWordBookmark,
 } from "@/types/mandarin";
 
 type Rating = "again" | "hard" | "good" | "easy";
 type DeckSource = "bookmarks" | "hsk";
-type StudyMode = "due" | "all";
 
 interface UnifiedCard {
   id: string;
@@ -63,7 +64,10 @@ function shuffleArray<T>(items: T[]): T[] {
 export default function FlashcardsPage() {
   const { user, loading: authLoading } = useAuth();
   const { recordActivity } = useGamification();
+  const { hskVersion, hskLevels, lang } = usePreferences();
+  const isEn = lang === "en";
   const toast = useToast();
+  const hskRangeLabel = hskVersion === "3.0" ? "HSK 1–9" : "HSK 1–6";
   const flashcardActivitySentRef = useRef(false);
 
   // Top-level deck source: Bookmarks vs HSK 1–6
@@ -72,7 +76,6 @@ export default function FlashcardsPage() {
   // Bookmark deck states
   const [bookmarkWords, setBookmarkWords] = useState<MandarinWordBookmark[]>([]);
   const [bookmarksLoading, setBookmarksLoading] = useState(true);
-  const [studyMode, setStudyMode] = useState<StudyMode>("all");
   const [bookmarkHskFilter, setBookmarkHskFilter] = useState<HskLevel | "all">(
     "all"
   );
@@ -123,26 +126,23 @@ export default function FlashcardsPage() {
     [bookmarkWords]
   );
 
-  const dueCount = useMemo(() => {
-    const now = Date.now();
-    return bookmarkWords.filter((w) => {
-      if (!w.next_review_at) return true;
-      return new Date(w.next_review_at).getTime() <= now;
-    }).length;
-  }, [bookmarkWords]);
+  // Reset level 7 filters when switching to HSK 2.0
+  useEffect(() => {
+    if (hskVersion === "2.0") {
+      if (selectedHskLevel === 7) setSelectedHskLevel(6);
+      if (bookmarkHskFilter === 7) setBookmarkHskFilter("all");
+    }
+  }, [hskVersion, selectedHskLevel, bookmarkHskFilter]);
 
-  const masteredTotal = useMemo(
-    () => bookmarkWords.filter((w) => (w.ease_level ?? 0) >= 3).length,
-    [bookmarkWords]
-  );
-
-  // Fetch randomized HSK 1–6 deck when in "hsk" mode
+  // Fetch randomized HSK deck when in "hsk" mode
   const loadHskDeck = useCallback(
     async (level: HskLevel, count: number) => {
       setHskLoading(true);
       try {
+        const effectiveLevel =
+          hskVersion === "2.0" && level === 7 ? 6 : level;
         const res = await fetch(
-          `/api/hsk?level=${level}&limit=${count}&random=true`
+          `/api/hsk?version=${hskVersion}&level=${effectiveLevel}&limit=${count}&random=true`
         );
         const json = await res.json();
         const items: UnifiedCard[] = (json.items ?? []).map(
@@ -174,24 +174,22 @@ export default function FlashcardsPage() {
         setHskLoading(false);
       }
     },
-    []
+    [hskVersion]
   );
 
   // Build Bookmark queue
   const buildBookmarkQueue = useCallback(
     (
       words: MandarinWordBookmark[],
-      mode: StudyMode,
       hsk: HskLevel | "all",
       doShuffle = false
     ) => {
-      const now = Date.now();
-      let filtered = words.filter((w) => {
+      const resolved = words.map((w) => ({
+        ...w,
+        hsk_level: getWordHskLevel(w.hanzi, hskVersion, w.hsk_level),
+      }));
+      let filtered = resolved.filter((w) => {
         if (hsk !== "all" && w.hsk_level !== hsk) return false;
-        if (mode === "due") {
-          if (!w.next_review_at) return true;
-          return new Date(w.next_review_at).getTime() <= now;
-        }
         return true;
       });
       if (doShuffle) filtered = shuffleArray(filtered);
@@ -218,20 +216,19 @@ export default function FlashcardsPage() {
       setShowWritePad(false);
       setSessionStats({ reviewed: 0, mastered: 0, repeated: 0 });
     },
-    []
+    [hskVersion]
   );
 
   // Sync queue when switching source or filters
   useEffect(() => {
     if (deckSource === "bookmarks") {
-      buildBookmarkQueue(bookmarkWords, studyMode, bookmarkHskFilter, false);
+      buildBookmarkQueue(bookmarkWords, bookmarkHskFilter, false);
     } else {
       loadHskDeck(selectedHskLevel, hskDeckSize);
     }
   }, [
     deckSource,
     bookmarkWords,
-    studyMode,
     bookmarkHskFilter,
     selectedHskLevel,
     hskDeckSize,
@@ -248,7 +245,11 @@ export default function FlashcardsPage() {
 
   const handleSaveHskToBookmark = async (card: UnifiedCard) => {
     if (!user) {
-      toast.info("Masuk dengan Google dulu untuk menyimpan ke Bookmark!");
+      toast.info(
+        isEn
+          ? "Sign in with Google first to save to Bookmarks!"
+          : "Masuk dengan Google dulu untuk menyimpan ke Bookmark!"
+      );
       return;
     }
     setSavingBookmark(true);
@@ -273,7 +274,11 @@ export default function FlashcardsPage() {
             return exists ? prev : [json.data, ...prev];
           });
         }
-        toast.success(`"${card.hanzi}" disimpan ke Bookmark!`);
+        toast.success(
+          isEn
+            ? `"${card.hanzi}" saved to Bookmarks!`
+            : `"${card.hanzi}" disimpan ke Bookmark!`
+        );
         recordActivity("bookmark", { hanzi: card.hanzi, source: "flashcard" });
       }
     } finally {
@@ -307,7 +312,11 @@ export default function FlashcardsPage() {
             }
           }
         } catch {
-          toast.error("Gagal menyimpan progres review.");
+          toast.error(
+            isEn
+              ? "Failed to save review progress."
+              : "Gagal menyimpan progres review."
+          );
         }
       }
 
@@ -330,7 +339,7 @@ export default function FlashcardsPage() {
       setShowWritePad(false);
       setCurrentIndex((prev) => prev + 1);
     },
-    [currentCard, submitting, toast]
+    [currentCard, submitting, toast, isEn]
   );
 
   // Trigger streak & daily gem reward once user reviews 5 cards or finishes a deck
@@ -381,12 +390,10 @@ export default function FlashcardsPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900 dark:text-stone-100 flex items-center gap-2">
             <Layers className="w-6 h-6 text-[#FF5A5F]" />
-            Flashcard Mandarin
+            {isEn ? "Mandarin Flashcards" : "Flashcard Mandarin"}
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 mt-0.5">
-            {deckSource === "bookmarks"
-              ? `${bookmarkWords.length} kosakata Bookmark · ${masteredTotal} hafal · ${dueCount} siap review`
-              : `Latihan acak kosakata resmi HSK ${selectedHskLevel} (${hskDeckSize} kartu per sesi)`}
+            Flashcard mirip Anki
           </p>
         </div>
 
@@ -402,7 +409,7 @@ export default function FlashcardsPage() {
             }`}
           >
             <Bookmark className="w-4 h-4" />
-            Dari Bookmark
+            {isEn ? "From Bookmarks" : "Dari Bookmark"}
           </button>
           <button
             type="button"
@@ -414,7 +421,7 @@ export default function FlashcardsPage() {
             }`}
           >
             <BookOpen className="w-4 h-4" />
-            Kosakata HSK 1–6
+            {isEn ? `${hskRangeLabel} Vocabulary` : `Kosakata ${hskRangeLabel}`}
           </button>
         </div>
       </div>
@@ -433,9 +440,9 @@ export default function FlashcardsPage() {
                     : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300"
                 }`}
               >
-                Semua
+                {isEn ? "All" : "Semua"}
               </button>
-              {([1, 2, 3, 4, 5, 6] as HskLevel[]).map((lvl) => (
+              {hskLevels.map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -446,13 +453,13 @@ export default function FlashcardsPage() {
                       : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300"
                   }`}
                 >
-                  HSK {lvl}
+                  {formatHskLevelLabel(lvl)}
                 </button>
               ))}
             </div>
           ) : (
             <div className="flex items-center gap-1.5 flex-wrap">
-              {([1, 2, 3, 4, 5, 6] as HskLevel[]).map((lvl) => (
+              {hskLevels.map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -463,32 +470,14 @@ export default function FlashcardsPage() {
                       : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-[#30364D]"
                   }`}
                 >
-                  HSK {lvl}
+                  {formatHskLevelLabel(lvl)}
                 </button>
               ))}
             </div>
           )}
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            {deckSource === "bookmarks" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStudyMode((m) => (m === "due" ? "all" : "due"))
-                  }
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 cursor-pointer ${
-                    studyMode === "due"
-                      ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-[#FF5A5F]"
-                      : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300"
-                  }`}
-                >
-                  {studyMode === "due"
-                    ? `Siap Review (${dueCount})`
-                    : `Semua (${bookmarkWords.length})`}
-                </button>
-              </>
-            ) : (
+            {deckSource === "hsk" && (
               <select
                 value={hskDeckSize}
                 onChange={(e) => setHskDeckSize(Number(e.target.value))}
@@ -516,28 +505,23 @@ export default function FlashcardsPage() {
               ) : (
                 <EyeOff className="w-3.5 h-3.5" />
               )}
-              Pinyin Depan
+              {isEn ? "Front Pinyin" : "Pinyin Depan"}
             </button>
 
             <button
               type="button"
               onClick={() => {
                 if (deckSource === "bookmarks") {
-                  buildBookmarkQueue(
-                    bookmarkWords,
-                    studyMode,
-                    bookmarkHskFilter,
-                    true
-                  );
+                  buildBookmarkQueue(bookmarkWords, bookmarkHskFilter, true);
                 } else {
                   loadHskDeck(selectedHskLevel, hskDeckSize);
                 }
-                toast.info("Dek kartu baru diacak!");
+                toast.info(isEn ? "Shuffled a fresh deck!" : "Dek kartu baru diacak!");
               }}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border-2 border-stone-200 dark:border-[#343B54] bg-[#F8F7F5] dark:bg-[#1D2130] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F]/60 cursor-pointer"
             >
               <Shuffle className="w-3.5 h-3.5" />
-              Acak
+              {isEn ? "Shuffle" : "Acak"}
             </button>
           </div>
         </div>
@@ -554,10 +538,18 @@ export default function FlashcardsPage() {
             <Bookmark className="w-7 h-7" />
           </div>
           <h2 className="text-lg font-extrabold text-stone-900 dark:text-stone-100">
-            Masuk untuk Flashcard Bookmark
+            {isEn ? "Sign In for Bookmark Flashcards" : "Masuk untuk Flashcard Bookmark"}
           </h2>
           <p className="text-sm text-stone-500 dark:text-stone-400 max-w-sm mx-auto">
-            Atau langsung coba tab <strong>HSK 1–6</strong> di atas — bisa langsung latihan tanpa login!
+            {isEn ? (
+              <>
+                Or try the <strong>{hskRangeLabel}</strong> tab above — practice right away without signing in!
+              </>
+            ) : (
+              <>
+                Atau langsung coba tab <strong>{hskRangeLabel}</strong> di atas — bisa langsung latihan tanpa login!
+              </>
+            )}
           </p>
           <div className="flex items-center justify-center gap-2 flex-wrap">
             <Link
@@ -565,14 +557,14 @@ export default function FlashcardsPage() {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-sm font-extrabold"
             >
               <LogIn className="w-4 h-4" />
-              Masuk dengan Google
+              {isEn ? "Sign In with Google" : "Masuk dengan Google"}
             </Link>
             <button
               type="button"
               onClick={() => setDeckSource("hsk")}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 text-sm font-extrabold cursor-pointer"
             >
-              Coba Flashcard HSK 1–6 →
+              {isEn ? `Try ${hskRangeLabel} Flashcards →` : `Coba Flashcard ${hskRangeLabel} →`}
             </button>
           </div>
         </div>
@@ -582,27 +574,19 @@ export default function FlashcardsPage() {
           <h2 className="text-lg font-extrabold text-stone-900 dark:text-stone-100">
             {deckSource === "bookmarks" && bookmarkWords.length === 0
               ? "Belum ada kosakata di Bookmark"
-              : studyMode === "due"
-              ? "Semua kartu hari ini sudah direview! 🎉"
               : "Tidak ada kartu di filter ini"}
           </h2>
           <p className="text-sm text-stone-500 dark:text-stone-400">
             {deckSource === "bookmarks" && bookmarkWords.length === 0
-              ? "Simpan kosakata dari video atau langsung latihan pakai tab Flashcard HSK 1–6."
-              : "Coba ubah filter atau klik tab HSK 1–6 untuk latihan tambahan."}
+              ? `Simpan kosakata dari video atau langsung latihan pakai tab Flashcard ${hskRangeLabel}.`
+              : `Coba ubah filter atau klik tab ${hskRangeLabel} untuk latihan tambahan.`}
           </p>
           <button
             type="button"
-            onClick={() =>
-              deckSource === "bookmarks" && studyMode === "due"
-                ? setStudyMode("all")
-                : setDeckSource("hsk")
-            }
+            onClick={() => setDeckSource("hsk")}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-xs font-extrabold cursor-pointer"
           >
-            {deckSource === "bookmarks" && studyMode === "due"
-              ? "Latihan Semua Kartu Bookmark"
-              : "Buka Flashcard HSK 1–6"}
+            Buka Flashcard {hskRangeLabel}
           </button>
         </div>
       ) : isFinished ? (
@@ -613,12 +597,16 @@ export default function FlashcardsPage() {
           </div>
           <div className="space-y-1">
             <h2 className="text-2xl font-extrabold text-stone-900 dark:text-stone-100">
-              Sesi Flashcard Selesai! 🎉
+              {isEn ? "Flashcard Session Complete! 🎉" : "Sesi Flashcard Selesai! 🎉"}
             </h2>
             <p className="text-sm text-stone-500 dark:text-stone-400">
               {deckSource === "bookmarks"
-                ? "Kerja bagus! Jadwal pengulangan otomatis (SRS) sudah diperbarui."
-                : `Mantap! Kamu baru menyelesaikan ${hskCards.length} kartu HSK ${selectedHskLevel}.`}
+                ? isEn
+                  ? "Great job! Your spaced-repetition (SRS) review schedule has been updated."
+                  : "Kerja bagus! Jadwal pengulangan otomatis (SRS) sudah diperbarui."
+                : isEn
+                ? `Awesome! You just completed ${hskCards.length} ${formatHskLevelLabel(selectedHskLevel)} cards.`
+                : `Mantap! Kamu baru menyelesaikan ${hskCards.length} kartu ${formatHskLevelLabel(selectedHskLevel)}.`}
             </p>
           </div>
 
@@ -628,7 +616,7 @@ export default function FlashcardsPage() {
                 {sessionStats.reviewed}
               </div>
               <div className="text-[11px] font-bold text-stone-500">
-                Direview
+                {isEn ? "Reviewed" : "Direview"}
               </div>
             </div>
             <div className="p-3 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54]">
@@ -636,7 +624,7 @@ export default function FlashcardsPage() {
                 {sessionStats.mastered}
               </div>
               <div className="text-[11px] font-bold text-stone-500">
-                Paham / Mudah
+                {isEn ? "Good / Easy" : "Paham / Mudah"}
               </div>
             </div>
             <div className="p-3 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54]">
@@ -644,7 +632,7 @@ export default function FlashcardsPage() {
                 {sessionStats.repeated}
               </div>
               <div className="text-[11px] font-bold text-stone-500">
-                Diulang
+                {isEn ? "Repeated" : "Diulang"}
               </div>
             </div>
           </div>
@@ -654,18 +642,19 @@ export default function FlashcardsPage() {
               type="button"
               onClick={() =>
                 deckSource === "bookmarks"
-                  ? buildBookmarkQueue(
-                      bookmarkWords,
-                      studyMode,
-                      bookmarkHskFilter,
-                      true
-                    )
+                  ? buildBookmarkQueue(bookmarkWords, bookmarkHskFilter, true)
                   : loadHskDeck(selectedHskLevel, hskDeckSize)
               }
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-sm font-extrabold hover:bg-rose-500 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              {deckSource === "bookmarks" ? "Latihan Lagi (Acak)" : "Ambil Set Kartu Baru"}
+              {deckSource === "bookmarks"
+                ? isEn
+                  ? "Practice Again (Shuffled)"
+                  : "Latihan Lagi (Acak)"
+                : isEn
+                ? "Draw New Card Set"
+                : "Ambil Set Kartu Baru"}
             </button>
           </div>
         </div>
@@ -706,7 +695,7 @@ export default function FlashcardsPage() {
                         e.stopPropagation();
                         handleSaveHskToBookmark(currentCard);
                       }}
-                      title="Simpan kata ini ke Bookmark"
+                      title={isEn ? "Save this word to Bookmarks" : "Simpan kata ini ke Bookmark"}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                         bookmarkedHanziSet.has(currentCard.hanzi)
                           ? "bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300"
@@ -716,12 +705,12 @@ export default function FlashcardsPage() {
                       {bookmarkedHanziSet.has(currentCard.hanzi) ? (
                         <>
                           <BookmarkCheck className="w-3.5 h-3.5" />
-                          Tersimpan
+                          {isEn ? "Saved" : "Tersimpan"}
                         </>
                       ) : (
                         <>
                           <Bookmark className="w-3.5 h-3.5" />
-                          Simpan
+                          {isEn ? "Save" : "Simpan"}
                         </>
                       )}
                     </button>
@@ -732,7 +721,7 @@ export default function FlashcardsPage() {
                       e.stopPropagation();
                       speak(currentCard.hanzi);
                     }}
-                    title="Dengarkan pelafalan"
+                    title={isEn ? "Listen to pronunciation" : "Dengarkan pelafalan"}
                     className="p-2 rounded-xl bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-200 hover:text-[#FF5A5F] cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
@@ -745,7 +734,13 @@ export default function FlashcardsPage() {
                     }}
                     className="px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[#FF5A5F] cursor-pointer"
                   >
-                    {isFlipped ? "Lihat Depan" : "Balik Kartu"}
+                    {isFlipped
+                      ? isEn
+                        ? "Show Front"
+                        : "Lihat Depan"
+                      : isEn
+                      ? "Flip Card"
+                      : "Balik Kartu"}
                   </button>
                 </div>
               </div>
@@ -762,11 +757,11 @@ export default function FlashcardsPage() {
                     </p>
                   )}
                   <p className="text-xs font-semibold text-stone-400 pt-4">
-                    Klik kartu atau tekan{" "}
+                    {isEn ? "Click the card or press " : "Klik kartu atau tekan "}
                     <kbd className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[#1D2130] border border-stone-300 dark:border-[#343B54] text-[10px]">
-                      Spasi
-                    </kbd>{" "}
-                    untuk melihat arti
+                      {isEn ? "Space" : "Spasi"}
+                    </kbd>
+                    {isEn ? " to reveal meaning" : " untuk melihat arti"}
                   </p>
                 </div>
               ) : (
@@ -779,7 +774,9 @@ export default function FlashcardsPage() {
                       {currentCard.pinyin}
                     </p>
                     <p className="text-xl font-extrabold text-stone-800 dark:text-stone-100 pt-1">
-                      {currentCard.meaning_id}
+                      {isEn
+                        ? currentCard.meaning_en || currentCard.meaning_id
+                        : currentCard.meaning_id}
                     </p>
                   </div>
 
@@ -788,7 +785,7 @@ export default function FlashcardsPage() {
                     <div className="p-4 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400">
-                          Konteks dari Video
+                          {isEn ? "Context from Video" : "Konteks dari Video"}
                         </span>
                         {currentCard.video_id && (
                           <Link
@@ -802,7 +799,7 @@ export default function FlashcardsPage() {
                             className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#FF5A5F] hover:underline"
                           >
                             <Play className="w-3 h-3 fill-current" />
-                            Putar{" "}
+                            {isEn ? "Play" : "Putar"}{" "}
                             {currentCard.timestamp_seconds != null
                               ? formatTime(Number(currentCard.timestamp_seconds))
                               : ""}
@@ -835,10 +832,16 @@ export default function FlashcardsPage() {
                     >
                       <span className="inline-flex items-center gap-2">
                         <PenTool className="w-3.5 h-3.5 text-[#FF5A5F]" />
-                        Latihan Tulis Hanzi
+                        {isEn ? "Hanzi Writing Practice" : "Latihan Tulis Hanzi"}
                       </span>
                       <span className="text-[11px] opacity-75">
-                        {showWritePad ? "Tutup" : "Buka"}
+                        {showWritePad
+                          ? isEn
+                            ? "Close"
+                            : "Tutup"
+                          : isEn
+                          ? "Open"
+                          : "Buka"}
                       </span>
                     </button>
                     {showWritePad && (
@@ -859,9 +862,15 @@ export default function FlashcardsPage() {
                     onClick={() => handleRate("again")}
                     className="py-2.5 px-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-300 dark:border-rose-800 text-[#FF5A5F] text-xs font-extrabold hover:bg-rose-100 cursor-pointer disabled:opacity-50"
                   >
-                    <div>1 · Ulangi</div>
+                    <div>{isEn ? "1 · Again" : "1 · Ulangi"}</div>
                     <div className="text-[10px] opacity-75 font-semibold">
-                      {currentCard.isBookmark ? "10 menit" : "Ulang di sesi"}
+                      {currentCard.isBookmark
+                        ? isEn
+                          ? "10 min"
+                          : "10 menit"
+                        : isEn
+                        ? "Repeat in session"
+                        : "Ulang di sesi"}
                     </div>
                   </button>
                   <button
@@ -870,9 +879,15 @@ export default function FlashcardsPage() {
                     onClick={() => handleRate("hard")}
                     className="py-2.5 px-3 rounded-2xl bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-300 dark:border-[#343B54] text-stone-700 dark:text-stone-200 text-xs font-extrabold hover:border-stone-400 cursor-pointer disabled:opacity-50"
                   >
-                    <div>2 · Sulit</div>
+                    <div>{isEn ? "2 · Hard" : "2 · Sulit"}</div>
                     <div className="text-[10px] opacity-75 font-semibold">
-                      {currentCard.isBookmark ? "1 hari" : "Lanjut"}
+                      {currentCard.isBookmark
+                        ? isEn
+                          ? "1 day"
+                          : "1 hari"
+                        : isEn
+                        ? "Next"
+                        : "Lanjut"}
                     </div>
                   </button>
                   <button
@@ -881,9 +896,15 @@ export default function FlashcardsPage() {
                     onClick={() => handleRate("good")}
                     className="py-2.5 px-3 rounded-2xl bg-[#FF5A5F] border-b-4 border-rose-700 text-white text-xs font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer disabled:opacity-50"
                   >
-                    <div>3 · Paham</div>
+                    <div>{isEn ? "3 · Good" : "3 · Paham"}</div>
                     <div className="text-[10px] text-rose-100 font-semibold">
-                      {currentCard.isBookmark ? "3 hari" : "Lanjut"}
+                      {currentCard.isBookmark
+                        ? isEn
+                          ? "3 days"
+                          : "3 hari"
+                        : isEn
+                        ? "Next"
+                        : "Lanjut"}
                     </div>
                   </button>
                   <button
@@ -892,9 +913,15 @@ export default function FlashcardsPage() {
                     onClick={() => handleRate("easy")}
                     className="py-2.5 px-3 rounded-2xl bg-stone-900 dark:bg-white border-b-4 border-stone-950 dark:border-stone-300 text-white dark:text-stone-950 text-xs font-extrabold hover:opacity-90 active:border-b-0 active:translate-y-0.5 cursor-pointer disabled:opacity-50"
                   >
-                    <div>4 · Mudah</div>
+                    <div>{isEn ? "4 · Easy" : "4 · Mudah"}</div>
                     <div className="text-[10px] opacity-75 font-semibold">
-                      {currentCard.isBookmark ? "7+ hari" : "Lanjut"}
+                      {currentCard.isBookmark
+                        ? isEn
+                          ? "7+ days"
+                          : "7+ hari"
+                        : isEn
+                        ? "Next"
+                        : "Lanjut"}
                     </div>
                   </button>
                 </div>
@@ -908,7 +935,7 @@ export default function FlashcardsPage() {
                     }}
                     className="w-full py-3 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-sm font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer"
                   >
-                    Tampilkan Jawaban
+                    {isEn ? "Show Answer" : "Tampilkan Jawaban"}
                   </button>
                 </div>
               )}

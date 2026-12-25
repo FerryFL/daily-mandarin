@@ -6,6 +6,7 @@ import { Bookmark, BookmarkCheck, Volume2, X, LogIn, PenTool } from "lucide-reac
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
 import { usePreferences } from "@/components/PreferencesProvider";
+import { resolveTokenForVersion } from "@/lib/mandarin/processor";
 import { preloadMandarin, speakMandarin } from "@/lib/mandarin/tts";
 import type { CaptionToken, MandarinCaption } from "@/types/mandarin";
 
@@ -30,7 +31,7 @@ export function WordDetailModal({
   onClose,
   onToggleBookmark,
 }: WordDetailModalProps) {
-  const { t } = usePreferences();
+  const { hskVersion, t } = usePreferences();
   const [showWritePad, setShowWritePad] = useState(true);
 
   useEffect(() => {
@@ -42,7 +43,8 @@ export function WordDetailModal({
 
   if (!token) return null;
 
-  const primaryMeaning = token.meaning_id || t.noMeaningYet;
+  const resolvedToken = resolveTokenForVersion(token, hskVersion);
+  const primaryMeaning = resolvedToken.meaning_id || t.noMeaningYet;
 
   const speakWord = (text: string) => {
     speakMandarin(text, 0.9);
@@ -64,7 +66,7 @@ export function WordDetailModal({
               <span className="text-4xl font-extrabold text-stone-900 dark:text-stone-100 hanzi-font tracking-wide">
                 {token.text}
               </span>
-              <HskBadge level={token.hsk_level} size="md" />
+              <HskBadge level={resolvedToken.hsk_level} size="md" />
               <button
                 type="button"
                 onClick={() => speakWord(token.text)}
@@ -101,13 +103,13 @@ export function WordDetailModal({
           </div>
 
           {/* Character-by-character breakdown */}
-          {token.chars && token.chars.length > 0 && (
+          {resolvedToken.chars && resolvedToken.chars.length > 0 && (
             <div className="pt-3 border-t border-amber-100 dark:border-stone-800">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400 block mb-2">
-                {t.charBreakdown} ({token.chars.length} {t.charsUnit})
+                {t.charBreakdown} ({resolvedToken.chars.length} {t.charsUnit})
               </span>
               <div className="grid grid-cols-1 gap-2">
-                {token.chars.map((ch, idx) => (
+                {resolvedToken.chars.map((ch, idx) => (
                   <div
                     key={`${ch.char}-${idx}`}
                     className="flex items-center justify-between gap-3 px-3 py-2 rounded-2xl bg-[#FFFBF2] dark:bg-stone-900 border border-amber-100 dark:border-stone-800"

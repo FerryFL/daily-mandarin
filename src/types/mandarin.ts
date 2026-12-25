@@ -1,7 +1,28 @@
-export type HskLevel = 1 | 2 | 3 | 4 | 5 | 6;
+export type HskVersion = "2.0" | "3.0";
+export type HskLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type DisplayLang = "id" | "en";
 export type VideoSourceType = "youtube" | "upload";
 export type UserRole = "user" | "admin";
+
+export const HSK_LEVELS_BY_VERSION: Record<HskVersion, HskLevel[]> = {
+  "2.0": [1, 2, 3, 4, 5, 6],
+  "3.0": [1, 2, 3, 4, 5, 6, 7],
+};
+
+export function formatHskLevelLabel(level: HskLevel): string {
+  return level === 7 ? "HSK 7–9" : `HSK ${level}`;
+}
+
+export function formatHskRangeLabel(
+  level: HskLevel,
+  maxLevel?: HskLevel | null
+): string {
+  if (maxLevel && maxLevel > level) {
+    const endLabel = maxLevel === 7 ? "9" : String(maxLevel);
+    return `HSK ${level}–${endLabel}`;
+  }
+  return formatHskLevelLabel(level);
+}
 
 export interface CharBreakdown {
   char: string;
@@ -173,5 +194,12 @@ export const HSK_COLORS: Record<
     border: "border-rose-700",
     badge: "bg-rose-700 text-white border-rose-900",
     label: "HSK 6",
+  },
+  7: {
+    bg: "bg-purple-700",
+    text: "text-white",
+    border: "border-purple-900",
+    badge: "bg-purple-700 dark:bg-purple-800 text-white border-purple-900 dark:border-purple-600",
+    label: "HSK 7–9",
   },
 };

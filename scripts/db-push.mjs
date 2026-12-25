@@ -79,8 +79,8 @@ create table if not exists public.mandarin_videos (
   video_url text not null,
   youtube_id text,
   thumbnail_url text,
-  hsk_level smallint not null check (hsk_level between 1 and 6),
-  hsk_level_max smallint check (hsk_level_max between 1 and 6),
+  hsk_level smallint not null check (hsk_level between 1 and 7),
+  hsk_level_max smallint check (hsk_level_max between 1 and 7),
   category text not null default 'Drama',
   series text,
   duration_seconds integer,
@@ -94,7 +94,11 @@ create table if not exists public.mandarin_videos (
 
 alter table public.mandarin_videos add column if not exists clip_start_seconds numeric(10, 3) not null default 0;
 alter table public.mandarin_videos add column if not exists clip_end_seconds numeric(10, 3);
-alter table public.mandarin_videos add column if not exists hsk_level_max smallint check (hsk_level_max between 1 and 6);
+alter table public.mandarin_videos add column if not exists hsk_level_max smallint check (hsk_level_max between 1 and 7);
+alter table public.mandarin_videos drop constraint if exists mandarin_videos_hsk_level_check;
+alter table public.mandarin_videos add constraint mandarin_videos_hsk_level_check check (hsk_level between 1 and 7);
+alter table public.mandarin_videos drop constraint if exists mandarin_videos_hsk_level_max_check;
+alter table public.mandarin_videos add constraint mandarin_videos_hsk_level_max_check check (hsk_level_max between 1 and 7);
 alter table public.mandarin_videos add column if not exists series text;
 
 -- If upgrading from previous uuid created_by column, convert safely to text
@@ -173,7 +177,7 @@ create table if not exists public.mandarin_word_bookmarks (
   pinyin text not null,
   meaning_id text not null,
   meaning_en text,
-  hsk_level smallint check (hsk_level between 1 and 6),
+  hsk_level smallint check (hsk_level between 1 and 7),
   chars jsonb not null default '[]'::jsonb,
   context_sentence text,
   context_pinyin text,
@@ -193,6 +197,8 @@ alter table public.mandarin_word_bookmarks add column if not exists review_count
 alter table public.mandarin_word_bookmarks add column if not exists ease_level smallint not null default 0;
 alter table public.mandarin_word_bookmarks add column if not exists next_review_at timestamptz not null default now();
 alter table public.mandarin_word_bookmarks add column if not exists last_reviewed_at timestamptz;
+alter table public.mandarin_word_bookmarks drop constraint if exists mandarin_word_bookmarks_hsk_level_check;
+alter table public.mandarin_word_bookmarks add constraint mandarin_word_bookmarks_hsk_level_check check (hsk_level between 1 and 7);
 create index if not exists idx_mandarin_word_bookmarks_user on public.mandarin_word_bookmarks(user_id, created_at desc);
 
 create table if not exists public.mandarin_video_bookmarks (
@@ -264,7 +270,7 @@ create index if not exists idx_mandarin_activity_logs_user_date
 create table if not exists public.mandarin_fill_blank_progress (
   id uuid primary key default gen_random_uuid(),
   user_id text not null references public.mandarin_user(id) on delete cascade,
-  hsk_level smallint not null check (hsk_level between 1 and 6),
+  hsk_level smallint not null check (hsk_level between 1 and 7),
   stage_number integer not null check (stage_number >= 1),
   best_score integer not null default 0,
   total_questions integer not null default 5,
@@ -276,6 +282,8 @@ create table if not exists public.mandarin_fill_blank_progress (
   updated_at timestamptz not null default now(),
   unique (user_id, hsk_level, stage_number)
 );
+alter table public.mandarin_fill_blank_progress drop constraint if exists mandarin_fill_blank_progress_hsk_level_check;
+alter table public.mandarin_fill_blank_progress add constraint mandarin_fill_blank_progress_hsk_level_check check (hsk_level between 1 and 7);
 create index if not exists idx_mandarin_fill_blank_user_hsk
   on public.mandarin_fill_blank_progress(user_id, hsk_level, stage_number);
 

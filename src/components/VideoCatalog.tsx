@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Play, Search, Film, Clock, PlusCircle, ArrowRight, Loader2, Clapperboard } from "lucide-react";
 import { HskBadge } from "@/components/HskBadge";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { formatTime } from "@/lib/mandarin/processor";
-import type { HskLevel, MandarinVideo } from "@/types/mandarin";
-
-const HSK_LEVELS: HskLevel[] = [1, 2, 3, 4, 5, 6];
+import {
+  formatHskLevelLabel,
+  type HskLevel,
+  type MandarinVideo,
+} from "@/types/mandarin";
 
 interface VideoCatalogProps {
   videos: MandarinVideo[];
@@ -16,11 +18,18 @@ interface VideoCatalogProps {
 }
 
 export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
-  const { t } = usePreferences();
+  const { hskVersion, hskLevels, lang, t } = usePreferences();
+  const isEn = lang === "en";
   const [selectedHsk, setSelectedHsk] = useState<HskLevel | "all">("all");
   const [selectedSeries, setSelectedSeries] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hskVersion === "2.0" && selectedHsk === 7) {
+      setSelectedHsk("all");
+    }
+  }, [hskVersion, selectedHsk]);
 
   const seriesOptions = useMemo(() => {
     const map = new Map<string, { label: string; count: number }>();
@@ -50,11 +59,15 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
     if (othersCount > 0) {
-      list.push({ key: "__others__", label: "Lainnya", count: othersCount });
+      list.push({
+        key: "__others__",
+        label: isEn ? "Others" : "Lainnya",
+        count: othersCount,
+      });
     }
 
     return list;
-  }, [videos]);
+  }, [videos, isEn]);
 
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -95,14 +108,18 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 className="text-lg sm:text-xl font-extrabold text-stone-900 dark:text-stone-100">
-              Pustaka Video
+              {isEn ? "Video Library" : "Pustaka Video"}
             </h2>
             <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
-              Pilih level HSK atau cari judul drama &amp; video favoritmu
+              {isEn
+                ? "Pick an HSK level or search for your favorite dramas & videos"
+                : "Pilih level HSK atau cari judul drama & video favoritmu"}
             </p>
           </div>
           <span className="text-xs font-semibold text-stone-400 tabular-nums shrink-0">
-            {filteredVideos.length} dari {videos.length} video
+            {isEn
+              ? `${filteredVideos.length} of ${videos.length} videos`
+              : `${filteredVideos.length} dari ${videos.length} video`}
           </span>
         </div>
 
@@ -120,7 +137,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
               >
                 {t.allLevels}
               </button>
-              {HSK_LEVELS.map((lvl) => (
+              {hskLevels.map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -131,7 +148,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                       : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
                   }`}
                 >
-                  HSK {lvl}
+                  {formatHskLevelLabel(lvl)}
                 </button>
               ))}
             </div>
@@ -152,7 +169,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
             <div className="pt-2.5 border-t border-stone-100 dark:border-[#343B54] flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 mr-1">
                 <Clapperboard className="w-3.5 h-3.5" />
-                Serial / Film:
+                {isEn ? "Series / Movies:" : "Serial / Film:"}
               </span>
               <button
                 type="button"
@@ -163,7 +180,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                     : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
                 }`}
               >
-                Semua
+                {isEn ? "All" : "Semua"}
               </button>
               {seriesOptions.map((s) => (
                 <button
@@ -215,7 +232,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF5A5F] hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
-                Request Video Ini ke Admin
+                {isEn ? "Request This Video" : "Request Video Ini ke Admin"}
               </button>
             </div>
           )}
@@ -287,7 +304,7 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
                     {isOpening ? (
                       <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/75 text-white text-xs font-bold shadow-lg">
                         <Loader2 className="w-4 h-4 animate-spin text-[#FF5A5F]" />
-                        Membuka...
+                        {isEn ? "Opening..." : "Membuka..."}
                       </span>
                     ) : (
                       <span className="w-12 h-12 rounded-full bg-[#FF5A5F] text-white flex items-center justify-center shadow-lg ring-4 ring-white/25">
@@ -337,10 +354,14 @@ export function VideoCatalog({ videos, onOpenRequest }: VideoCatalogProps) {
         <div className="rounded-2xl bg-stone-100/80 dark:bg-[#262B3D]/70 border border-stone-200 dark:border-[#343B54] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
-              Ada drama China atau video YouTube yang pengen dipelajari?
+              {isEn
+                ? "Have a Chinese drama or YouTube video you want to learn from?"
+                : "Ada drama China atau video YouTube yang pengen dipelajari?"}
             </p>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-              Kirim link YouTube-nya, nanti admin bantu cariin subtitle &amp; generate caption interaktifnya.
+              {isEn
+                ? "Send us the YouTube link and we'll help find the subtitles & generate interactive captions."
+                : "Kirim link YouTube-nya, nanti admin bantu cariin subtitle & generate caption interaktifnya."}
             </p>
           </div>
           <button

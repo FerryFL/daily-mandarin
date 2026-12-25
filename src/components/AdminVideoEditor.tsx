@@ -40,13 +40,15 @@ import {
   segmentAndAnnotate,
   slugify,
 } from "@/lib/mandarin/processor";
-import type {
-  CaptionToken,
-  HskLevel,
-  MandarinCaption,
-  MandarinSection,
-  MandarinVideo,
-  VideoSourceType,
+import {
+  formatHskLevelLabel,
+  formatHskRangeLabel,
+  type CaptionToken,
+  type HskLevel,
+  type MandarinCaption,
+  type MandarinSection,
+  type MandarinVideo,
+  type VideoSourceType,
 } from "@/types/mandarin";
 
 interface EditableSection {
@@ -271,10 +273,7 @@ export function AdminVideoEditor({
   const hasHanziImported = captions.length > 0;
   const hasIdImported = translatedCount > 0;
   const hskAnalysis = useMemo(() => analyzeVideoHsk(captions), [captions]);
-  const hskDisplayLabel =
-    hskLevelMax && hskLevelMax > hskLevel
-      ? `HSK ${hskLevel}–${hskLevelMax}`
-      : `HSK ${hskLevel}`;
+  const hskDisplayLabel = formatHskRangeLabel(hskLevel, hskLevelMax);
 
   const applySuggestedHsk = (
     caps: Array<{
@@ -289,7 +288,7 @@ export function AdminVideoEditor({
     setHskLevelMax(maxLvl > minLvl ? maxLvl : null);
     return {
       analysis,
-      label: maxLvl > minLvl ? `HSK ${minLvl}–${maxLvl}` : `HSK ${minLvl}`,
+      label: formatHskRangeLabel(minLvl, maxLvl > minLvl ? maxLvl : null),
     };
   };
 
@@ -1153,11 +1152,11 @@ export function AdminVideoEditor({
             className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-[#FF5A5F]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Kembali ke Panel Admin
+            Panel Admin
           </Link>
           <div className="flex items-center gap-2.5 mt-0.5">
             <h1 className="text-lg sm:text-xl font-extrabold text-stone-900 dark:text-stone-100">
-              {mode === "create" ? "Tambah Video Baru 🎬" : "Edit Video & Caption ✏️"}
+              {mode === "create" ? "Tambah Video" : "Edit Video"}
             </h1>
             <HskBadge level={hskLevel} maxLevel={hskLevelMax} size="sm" />
           </div>
@@ -1169,7 +1168,7 @@ export function AdminVideoEditor({
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-sm font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 transition-all shadow-sm cursor-pointer disabled:opacity-60 self-start sm:self-auto"
         >
           <Save className="w-4 h-4" />
-          {saving ? "Menyimpan..." : "Simpan Video & Caption"}
+          {saving ? "Menyimpan..." : "Simpan"}
         </button>
       </div>
 
@@ -1180,28 +1179,28 @@ export function AdminVideoEditor({
             1
           </span>
           <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-            Informasi &amp; Sumber Video
+            Info Video
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-              Judul Video *
+              Judul *
             </label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
-              placeholder="Contoh: Klip Drama — Sapaan & Memesan Kopi di Beijing"
+              placeholder="Contoh: Klip Drama — Pesan Kopi di Beijing"
               className={inputClass}
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-              Slug URL *
+              Slug *
             </label>
             <input
               type="text"
@@ -1216,7 +1215,7 @@ export function AdminVideoEditor({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-                Level / Range HSK Video *
+                Level HSK *
               </label>
               <div className="flex items-center gap-2">
                 <select
@@ -1231,9 +1230,9 @@ export function AdminVideoEditor({
                   aria-label="HSK minimum"
                   className={inputClass}
                 >
-                  {[1, 2, 3, 4, 5, 6].map((lvl) => (
+                  {([1, 2, 3, 4, 5, 6, 7] as HskLevel[]).map((lvl) => (
                     <option key={lvl} value={lvl}>
-                      HSK {lvl}
+                      {formatHskLevelLabel(lvl)}
                     </option>
                   ))}
                 </select>
@@ -1249,16 +1248,16 @@ export function AdminVideoEditor({
                         : null
                     )
                   }
-                  disabled={hskLevel >= 6}
+                  disabled={hskLevel >= 7}
                   aria-label="HSK maksimum (opsional)"
                   className={`${inputClass} disabled:opacity-50`}
                 >
                   <option value="">Tunggal</option>
-                  {[2, 3, 4, 5, 6]
+                  {([2, 3, 4, 5, 6, 7] as HskLevel[])
                     .filter((lvl) => lvl > hskLevel)
                     .map((lvl) => (
                       <option key={lvl} value={lvl}>
-                        HSK {lvl}
+                        {formatHskLevelLabel(lvl)}
                       </option>
                     ))}
                 </select>
@@ -1287,10 +1286,8 @@ export function AdminVideoEditor({
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-              Nama Serial / Film{" "}
-              <span className="font-normal text-stone-400">
-                (opsional — kosongkan untuk masuk &ldquo;Lainnya&rdquo;)
-              </span>
+              Serial / Film{" "}
+              <span className="font-normal text-stone-400">(opsional)</span>
             </label>
             <input
               type="text"
@@ -1388,14 +1385,17 @@ export function AdminVideoEditor({
               {/* Detailed breakdown pills & speech rate */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600 dark:text-stone-300">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {([1, 2, 3, 4, 5, 6] as HskLevel[]).map((lvl) => {
+                  {([1, 2, 3, 4, 5, 6, 7] as HskLevel[]).map((lvl) => {
                     const pct = hskAnalysis.percentByLevel[lvl];
                     if (pct === 0 && hskAnalysis.countsByLevel[lvl] === 0) {
                       return null;
                     }
                     return (
                       <span key={lvl} className="tabular-nums">
-                        <span className="font-bold">HSK {lvl}:</span> {pct}%
+                        <span className="font-bold">
+                          {formatHskLevelLabel(lvl)}:
+                        </span>{" "}
+                        {pct}%
                       </span>
                     );
                   })}
@@ -1430,13 +1430,13 @@ export function AdminVideoEditor({
 
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-              Deskripsi Singkat
+              Deskripsi
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Jelaskan topik dan kosakata yang dipelajari di video ini..."
+              placeholder="Ringkasan singkat topik video..."
               className={inputClass}
             />
           </div>
@@ -1445,7 +1445,7 @@ export function AdminVideoEditor({
         {/* Source Type Selector */}
         <div className="space-y-3 pt-3 border-t-2 border-amber-100 dark:border-[#343B54]">
           <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block">
-            Sumber Video
+            Sumber
           </label>
           <div className="flex items-center gap-2">
             <button
@@ -1458,7 +1458,7 @@ export function AdminVideoEditor({
               }`}
             >
               <Youtube className="w-4 h-4" />
-              Link YouTube
+              YouTube
             </button>
             <button
               type="button"
@@ -1470,7 +1470,7 @@ export function AdminVideoEditor({
               }`}
             >
               <Upload className="w-4 h-4" />
-              Upload MP4 / Direct URL
+              Upload MP4
             </button>
           </div>
 
@@ -1533,13 +1533,13 @@ export function AdminVideoEditor({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
             <div className="space-y-1">
               <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-                Thumbnail URL (opsional)
+                Thumbnail (opsional)
               </label>
               <input
                 type="text"
                 value={thumbnailUrl}
                 onChange={(e) => setThumbnailUrl(e.target.value)}
-                placeholder="Otomatis dari YouTube jika kosong"
+                placeholder="Otomatis dari YouTube"
                 className={`${inputClass} text-xs`}
               />
             </div>
@@ -1564,7 +1564,7 @@ export function AdminVideoEditor({
                   onChange={(e) => setIsPublished(e.target.checked)}
                   className="w-4 h-4 rounded accent-[#FF5A5F]"
                 />
-                Publikasikan ke Beranda User
+                Publikasikan
               </label>
             </div>
           </div>
@@ -1579,10 +1579,10 @@ export function AdminVideoEditor({
           </span>
           <div>
             <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-              Crop / Potong Video (Maksimal 20 Menit)
+              Crop Video (Maks. 20 Menit)
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Video &gt; 20 menit wajib di-crop terlebih dahulu sebelum disimpan.
+              Wajib crop jika durasi &gt; 20 menit.
             </p>
           </div>
         </div>
@@ -1619,10 +1619,10 @@ export function AdminVideoEditor({
             </span>
             <div>
               <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-                Subtitle &amp; Terjemahan (.SRT)
+                Subtitle (.SRT)
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400">
-                Generate otomatis dari YouTube atau upload .SRT — Pinyin, HSK, &amp; Section langsung terisi.
+                Auto-generate dari YouTube atau upload .SRT.
               </p>
             </div>
           </div>
@@ -1632,7 +1632,7 @@ export function AdminVideoEditor({
             onClick={() => setShowManualSrtPaste((v) => !v)}
             className="text-xs font-bold text-stone-500 dark:text-stone-400 hover:text-[#FF5A5F] cursor-pointer self-start sm:self-auto whitespace-nowrap"
           >
-            {showManualSrtPaste ? "Tutup Paste Manual" : "Paste manual / CC YouTube"}
+            {showManualSrtPaste ? "Tutup Paste Manual" : "Paste Manual"}
           </button>
         </div>
 
@@ -1680,7 +1680,7 @@ export function AdminVideoEditor({
                 value={contextHint}
                 onChange={(e) => setContextHint(e.target.value)}
                 disabled={generatingWhisperSrt || translatingId}
-                placeholder="Konteks / nama tokoh opsional (misal: Upin, Ipin, Mei Mei, Opah)"
+                placeholder="Nama tokoh / konteks (opsional)"
                 className={`${compactInputClass} flex-1 py-2`}
               />
               <button
@@ -1861,7 +1861,7 @@ export function AdminVideoEditor({
               <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
                 {hasHanziImported
                   ? `${captions.length} kalimat · ${sections.length} section · ${hskDisplayLabel}`
-                  : "Upload file .SRT Hanzi atau klik Generate di atas."}
+                  : "Upload .SRT atau klik Generate di atas."}
               </p>
             </div>
 
@@ -1929,15 +1929,15 @@ export function AdminVideoEditor({
                       idFileName ? ` · ${idFileName}` : ""
                     }`
                   : hasHanziImported
-                  ? "Terjemahkan otomatis via AI atau upload .SRT Indonesia."
-                  : "Isi Subtitle Mandarin terlebih dahulu."}
+                  ? "Terjemahkan otomatis atau upload .SRT."
+                  : "Isi subtitle Mandarin dulu."}
               </p>
             </div>
 
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-bold text-stone-500 dark:text-stone-400">
-                  Engine terjemahan otomatis:
+                  Engine:
                 </span>
                 <div className="inline-flex items-center p-0.5 rounded-xl bg-stone-200/80 dark:bg-[#161925] border border-stone-300/60 dark:border-[#343B54]">
                   <button
@@ -1988,7 +1988,7 @@ export function AdminVideoEditor({
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       {cardTranslateProvider === "gemini"
                         ? "Terjemah (Gemini)"
-                        : "Terjemah (Google Translate)"}
+                        : "Terjemah (Google)"}
                     </>
                   )}
                 </button>
@@ -2087,13 +2087,13 @@ export function AdminVideoEditor({
             </span>
             <div>
               <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-                Pembagian Section Otomatis{" "}
+                Section{" "}
                 <span className="ml-1 px-2 py-0.5 text-xs rounded-full bg-rose-100 dark:bg-rose-950/60 text-[#FF5A5F]">
                   {sections.length} section
                 </span>
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400">
-                Dibagi otomatis saat import SRT (4 kalimat/section). Tidak perlu diedit manual kecuali mau custom.
+                Otomatis 4 kalimat per section.
               </p>
             </div>
           </div>
@@ -2106,7 +2106,7 @@ export function AdminVideoEditor({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 text-xs font-bold hover:border-[#FF5A5F] cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5 text-[#FF5A5F]" />
-                Auto-Bagi Ulang
+                Bagi Ulang
               </button>
             )}
             <button
@@ -2231,13 +2231,13 @@ export function AdminVideoEditor({
             </span>
             <div>
               <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-                Preview Caption &amp; Kosakata{" "}
+                Caption{" "}
                 <span className="ml-1 px-2 py-0.5 text-xs rounded-full bg-rose-100 dark:bg-rose-950/60 text-[#FF5A5F]">
                   {captions.length} baris
                 </span>
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400">
-                Hasil otomatis dari SRT siap langsung disimpan. Buka editor manual hanya jika perlu perbaikan.
+                Otomatis dari SRT, edit manual jika perlu.
               </p>
             </div>
           </div>
@@ -2266,7 +2266,7 @@ export function AdminVideoEditor({
 
         {captions.length === 0 ? (
           <div className="p-6 text-center text-xs font-medium text-stone-400 border-2 border-dashed border-stone-200 dark:border-[#343B54] rounded-2xl">
-            Belum ada caption — cukup upload file <strong>.SRT Hanzi</strong> di kartu Import Subtitle di atas.
+            Belum ada caption. Upload atau generate <strong>.SRT</strong> di atas.
           </div>
         ) : !showCaptionEditor ? (
           /* Clean Read-Only Preview List (compact, scrollable) */
@@ -2487,7 +2487,7 @@ export function AdminVideoEditor({
                     {isExpanded && cap.tokens.length > 0 && (
                       <div className="pt-3 border-t border-stone-200 dark:border-[#343B54] space-y-2">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400">
-                          Edit Detail Kata &amp; Klasifikasi HSK
+                          Detail Kata &amp; HSK
                         </div>
                         <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
                           {cap.tokens.map((tok, tIdx) => {
@@ -2537,9 +2537,9 @@ export function AdminVideoEditor({
                                   className={`col-span-2 ${compactInputClass}`}
                                 >
                                   <option value="">Non-HSK</option>
-                                  {[1, 2, 3, 4, 5, 6].map((l) => (
+                                  {([1, 2, 3, 4, 5, 6, 7] as HskLevel[]).map((l) => (
                                     <option key={l} value={l}>
-                                      HSK {l}
+                                      {formatHskLevelLabel(l)}
                                     </option>
                                   ))}
                                 </select>

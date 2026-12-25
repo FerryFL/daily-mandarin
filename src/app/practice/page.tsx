@@ -33,6 +33,7 @@ import { WordDetailModal } from "@/components/WordDetailModal";
 import {
   FILL_BLANK_STAGES,
   getStagesByHsk,
+  getUnitsByHsk,
   type FillBlankOption,
   type FillBlankStage,
 } from "@/lib/mandarin/fill-blank-data";
@@ -50,9 +51,14 @@ import {
   playStageFailSfx,
   playWrongSfx,
 } from "@/lib/mandarin/sfx";
-import type { CaptionToken, HskLevel, MandarinCaption } from "@/types/mandarin";
+import {
+  formatHskLevelLabel,
+  type CaptionToken,
+  type HskLevel,
+  type HskVersion,
+  type MandarinCaption,
+} from "@/types/mandarin";
 
-const HSK_LEVELS: HskLevel[] = [1, 2, 3, 4, 5, 6];
 const MAX_HEARTS = 3;
 
 interface ProgressItem {
@@ -95,8 +101,11 @@ function getClientTimezone(): string {
   }
 }
 
-function buildTokenFromOption(opt: FillBlankOption): CaptionToken {
-  const { tokens } = segmentAndAnnotate(opt.hanzi);
+function buildTokenFromOption(
+  opt: FillBlankOption,
+  version: HskVersion
+): CaptionToken {
+  const { tokens } = segmentAndAnnotate(opt.hanzi, version);
   const first = tokens.find((tok) => !tok.is_punctuation);
   if (first && first.text === opt.hanzi) {
     return {
@@ -111,18 +120,19 @@ function buildTokenFromOption(opt: FillBlankOption): CaptionToken {
     meaning_id: opt.meaningId,
     meaning_en: first?.meaning_en || "",
     hsk_level: first?.hsk_level ?? null,
-    chars: buildCharBreakdown(opt.hanzi),
+    chars: buildCharBreakdown(opt.hanzi, undefined, version),
   };
 }
 
 export default function PracticePage() {
   const { user, loading: authLoading } = useAuth();
   const { refresh: refreshGamification, recordActivity } = useGamification();
-  const { t } = usePreferences();
+  const { hskVersion, hskLevels, t } = usePreferences();
   const toast = useToast();
 
   // Map view state
   const [selectedHsk, setSelectedHsk] = useState<HskLevel>(1);
+  const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, ProgressItem>>(
     {}
   );
@@ -210,22 +220,36 @@ export default function PracticePage() {
       .catch(() => {});
   }, [user, authLoading]);
 
-  const stagesForHsk = useMemo(
-    () => getStagesByHsk(selectedHsk),
+  useEffect(() => {
+    if (hskVersion === "2.0" && selectedHsk === 7) {
+      setSelectedHsk(6);
+    }
+  }, [hskVersion, selectedHsk]);
+
+  const unitsForHsk = useMemo(
+    () => getUnitsByHsk(selectedHsk),
     [selectedHsk]
   );
+
+  // Close node popover when switching HSK tab
+  useEffect(() => {
+    setSelectedNodeKey(null);
+  }, [selectedHsk]);
 
   const totalStats = useMemo(() => {
     let completed = 0;
     let stars = 0;
-    const totalStages = FILL_BLANK_STAGES.length;
-    for (const s of FILL_BLANK_STAGES) {
+    const allowedStages = FILL_BLANK_STAGES.filter((s) =>
+      hskLevels.includes(s.hskLevel)
+    );
+    const totalStages = allowedStages.length;
+    for (const s of allowedStages) {
       const p = progressMap[`${s.hskLevel}-${s.stageNumber}`];
       if (p?.completed) completed += 1;
       stars += p?.stars ?? 0;
     }
     return { completed, totalStages, stars, maxStars: totalStages * 3 };
-  }, [progressMap]);
+  }, [progressMap, hskLevels]);
 
   const isStageUnlocked = useCallback(
     (hsk: HskLevel, stageNum: number): boolean => {
@@ -346,7 +370,7 @@ export default function PracticePage() {
               context_meaning_en: caption?.meaning_en ?? null,
               video_id: null,
               video_title: activeStage
-                ? `Latihan HSK ${activeStage.hskLevel} · Level ${activeStage.stageNumber}`
+                ? `Latihan ${formatHskLevelLabel(activeStage.hskLevel)} · Level ${activeStage.stageNumber}`
                 : "Latihan",
               timestamp_seconds: null,
             }),
@@ -983,7 +1007,9 @@ export default function PracticePage() {
                     disabled={!canInspectBlank}
                     onClick={() => {
                       if (selectedOptObj && checkedState !== "idle") {
-                        setSelectedWord(buildTokenFromOption(selectedOptObj));
+                        setSelectedWord(
+                          buildTokenFromOption(selectedOptObj, hskVersion)
+                        );
                       }
                     }}
                     title={
@@ -1109,7 +1135,7 @@ export default function PracticePage() {
                     setSelectedOption(opt.hanzi);
                     speak(opt.hanzi);
                   } else {
-                    setSelectedWord(buildTokenFromOption(opt));
+                    setSelectedWord(buildTokenFromOption(opt, hskVersion));
                   }
                 }}
                 title={
@@ -1144,7 +1170,7 @@ export default function PracticePage() {
 
         {/* Fixed Bottom Action / Feedback Drawer (Duolingo-style — never requires scrolling!) */}
         <div
-          className={`fixed bottom-[64px] md:bottom-0 left-0 right-0 z-30 border-t-2 transition-colors ${
+          className={`fixed bottom-[80px] md:bottom-0 left-0 right-0 md:right-72 lg:right-80 z-30 border-t-2 transition-colors ${
             checkedState === "correct"
               ? "bg-emerald-50/98 dark:bg-[#192D26]/98 border-emerald-400 dark:border-emerald-700 shadow-[0_-8px_24px_rgba(16,185,129,0.16)]"
               : checkedState === "wrong"
@@ -1236,9 +1262,42 @@ export default function PracticePage() {
   }
 
   // ============================================================================
-  // VIEW 3: DUOLINGO-STYLE LEVEL MAP
+  // VIEW 3: DUOLINGO-STYLE LEVEL & SUB-LEVEL ZIG-ZAG PATH
   // ============================================================================
-  const offsets = ["translate-x-0", "sm:-translate-x-10", "sm:translate-x-10"];
+  const ZIGZAG_OFFSETS = [
+    "translate-x-0",
+    "-translate-x-16 sm:-translate-x-24",
+    "translate-x-16 sm:translate-x-24",
+    "-translate-x-14 sm:-translate-x-20",
+    "translate-x-14 sm:translate-x-20",
+  ];
+
+  const UNIT_THEMES = [
+    {
+      banner:
+        "bg-[#FF5A5F] border-rose-700 text-white shadow-rose-500/15",
+      badge: "bg-white/20 text-white",
+      ring: "ring-rose-500/20",
+      nodeActive: "bg-[#FF5A5F] border-rose-800 text-white",
+      bubbleText: "text-[#FF5A5F]",
+    },
+    {
+      banner:
+        "bg-sky-500 border-sky-700 text-white shadow-sky-500/15",
+      badge: "bg-white/20 text-white",
+      ring: "ring-sky-500/20",
+      nodeActive: "bg-sky-500 border-sky-700 text-white",
+      bubbleText: "text-sky-600 dark:text-sky-400",
+    },
+    {
+      banner:
+        "bg-violet-500 border-violet-700 text-white shadow-violet-500/15",
+      badge: "bg-white/20 text-white",
+      ring: "ring-violet-500/20",
+      nodeActive: "bg-violet-500 border-violet-700 text-white",
+      bubbleText: "text-violet-600 dark:text-violet-400",
+    },
+  ];
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-6">
@@ -1249,7 +1308,9 @@ export default function PracticePage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#FF5A5F]">
               <Gamepad2 className="w-4 h-4" />
-              <span>Latihan · HSK 1–6</span>
+              <span>
+                Latihan · {hskVersion === "3.0" ? "HSK 1–9" : "HSK 1–6"}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100">
               Lengkapi Kalimat
@@ -1303,9 +1364,9 @@ export default function PracticePage() {
         </div>
       )}
 
-      {/* HSK 1–6 Level Tabs */}
+      {/* HSK Level Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {HSK_LEVELS.map((lvl) => {
+        {hskLevels.map((lvl) => {
           const lvlStages = getStagesByHsk(lvl);
           const doneCount = lvlStages.filter(
             (s) => progressMap[`${lvl}-${s.stageNumber}`]?.completed
@@ -1323,7 +1384,7 @@ export default function PracticePage() {
                   : "bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/50"
               }`}
             >
-              <span>HSK {lvl}</span>
+              <span>{formatHskLevelLabel(lvl)}</span>
               <span
                 className={`px-1.5 py-0.5 rounded-lg text-[10px] tabular-nums ${
                   active
@@ -1340,127 +1401,198 @@ export default function PracticePage() {
         })}
       </div>
 
-      {/* Duolingo-Style Winding Stage Path */}
-      <div className="relative py-6">
-        {/* Vertical dashed connector */}
-        <div
-          aria-hidden="true"
-          className="hidden sm:block absolute left-1/2 top-12 bottom-12 w-0.5 -translate-x-1/2 border-l-2 border-dashed border-stone-300 dark:border-[#343B54]"
-        />
-
-        {loadingProgress ? (
-          <div className="space-y-5 max-w-md mx-auto">
+      {/* Duolingo-Style Levels (Units) & Winding Circular Sub-Level Path */}
+      {loadingProgress ? (
+        <div className="space-y-6 max-w-md mx-auto py-4">
+          <div className="h-20 rounded-3xl bg-stone-200 dark:bg-[#262B3D] animate-pulse" />
+          <div className="flex flex-col items-center gap-8">
             {Array.from({ length: 3 }).map((_, i) => (
               <div
                 key={i}
-                className="h-28 rounded-3xl bg-stone-200 dark:bg-[#262B3D] animate-pulse"
+                className={`w-20 h-20 rounded-full bg-stone-200 dark:bg-[#262B3D] animate-pulse ${
+                  ZIGZAG_OFFSETS[i % ZIGZAG_OFFSETS.length]
+                }`}
               />
             ))}
           </div>
-        ) : (
-          <div className="relative space-y-5 flex flex-col items-center">
-            {stagesForHsk.map((stage, idx) => {
-              const prog = progressMap[`${stage.hskLevel}-${stage.stageNumber}`];
-              const unlocked = isStageUnlocked(stage.hskLevel, stage.stageNumber);
-              const completed = Boolean(prog?.completed);
-              const stars = prog?.stars ?? 0;
-              const isCurrentNext = unlocked && !completed;
-              const offsetClass = offsets[idx % offsets.length];
+        </div>
+      ) : (
+        <div className="space-y-8 pb-8">
+          {unitsForHsk.map((unit, unitIdx) => {
+            const theme = UNIT_THEMES[unitIdx % UNIT_THEMES.length];
 
-              return (
-                <div
-                  key={`${stage.hskLevel}-${stage.stageNumber}`}
-                  className={`w-full max-w-md transition-transform ${offsetClass}`}
-                >
-                  <button
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => startStage(stage)}
-                    className={`w-full text-left p-4 sm:p-5 rounded-3xl border-2 border-b-4 transition-all flex items-center gap-4 ${
-                      !unlocked
-                        ? "bg-stone-100 dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54] opacity-65 cursor-not-allowed"
-                        : completed
-                        ? "bg-white dark:bg-[#262B3D] border-emerald-400 dark:border-emerald-700 hover:border-emerald-500 active:border-b-2 active:translate-y-0.5 cursor-pointer shadow-sm"
-                        : "bg-white dark:bg-[#262B3D] border-[#FF5A5F] ring-4 ring-rose-500/10 hover:bg-rose-50/40 dark:hover:bg-rose-950/20 active:border-b-2 active:translate-y-0.5 cursor-pointer shadow-md"
-                    }`}
-                  >
-                    {/* Stage Circle Badge */}
-                    <div
-                      className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 font-extrabold text-lg border-b-4 ${
-                        !unlocked
-                          ? "bg-stone-200 dark:bg-[#2A3045] border-stone-300 dark:border-[#343B54] text-stone-400"
-                          : completed
-                          ? "bg-emerald-500 border-emerald-700 text-white"
-                          : "bg-[#FF5A5F] border-rose-800 text-white"
-                      }`}
-                    >
-                      {!unlocked ? (
-                        <Lock className="w-5 h-5" />
-                      ) : completed ? (
-                        <Check className="w-7 h-7 stroke-[3]" />
-                      ) : (
-                        <span>{stage.stageNumber}</span>
-                      )}
-                    </div>
-
-                    {/* Stage Info */}
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400">
-                          Level {stage.stageNumber}
-                        </span>
-                        {isCurrentNext && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#FF5A5F] text-white text-[10px] font-extrabold tracking-wide">
-                            MULAI
-                          </span>
-                        )}
-                        {!completed && unlocked && (
-                          <span className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-sky-600 dark:text-sky-400">
-                            <Gem className="w-3 h-3 fill-sky-400/30" />
-                            +15
-                          </span>
-                        )}
-                      </div>
-
-                      <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100 truncate">
-                        {stage.title}
-                      </h3>
-                      <p className="text-xs font-medium text-stone-500 dark:text-stone-400 line-clamp-1">
-                        {stage.subtitle}
-                      </p>
-
-                      {/* Stars Row */}
-                      <div className="flex items-center gap-1 pt-0.5">
-                        {[1, 2, 3].map((n) => (
-                          <Star
-                            key={n}
-                            className={`w-4 h-4 ${
-                              n <= stars
-                                ? "text-amber-400 fill-amber-400"
-                                : "text-stone-200 dark:text-[#343B54]"
-                            }`}
-                          />
-                        ))}
-                        <span className="text-[11px] font-bold text-stone-400 ml-1">
-                          {stage.questions.length} soal
-                        </span>
-                      </div>
-                    </div>
-
-                    {unlocked && (
-                      <ArrowRight
-                        className={`w-5 h-5 shrink-0 ${
-                          completed ? "text-emerald-500" : "text-[#FF5A5F]"
-                        }`}
-                      />
-                    )}
-                  </button>
+            return (
+              <section
+                key={`${unit.hskLevel}-unit-${unit.unitNumber}`}
+                className="space-y-7"
+              >
+                {/* Minimalist Horizontal Line Level Divider */}
+                <div className="max-w-lg mx-auto flex items-center gap-3 px-2 pt-2">
+                  <span
+                    aria-hidden="true"
+                    className="h-px flex-1 bg-stone-200 dark:bg-[#343B54]"
+                  />
+                  <h2 className="shrink-0 text-xs sm:text-sm font-extrabold text-stone-500 dark:text-stone-400 tracking-wide text-center">
+                    Level {unit.unitNumber} - {unit.title}
+                  </h2>
+                  <span
+                    aria-hidden="true"
+                    className="h-px flex-1 bg-stone-200 dark:bg-[#343B54]"
+                  />
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+
+                {/* Circular Zig-Zag Sub-Level Nodes (visible on mobile & desktop!) */}
+                <div className="relative max-w-md mx-auto flex flex-col items-center gap-7 sm:gap-8 py-2">
+                  {/* Subtle center vertical guide */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-10 bottom-10 left-1/2 -translate-x-1/2 w-0.5 border-l-2 border-dashed border-stone-200 dark:border-[#343B54]/80"
+                  />
+
+                  {unit.stages.map((stage, subIdx) => {
+                    const nodeKey = `${stage.hskLevel}-${stage.stageNumber}`;
+                    const prog = progressMap[nodeKey];
+                    const unlocked = isStageUnlocked(
+                      stage.hskLevel,
+                      stage.stageNumber
+                    );
+                    const completed = Boolean(prog?.completed);
+                    const isCurrentNext = unlocked && !completed;
+                    const isPopoverOpen = selectedNodeKey === nodeKey;
+                    const subNum = stage.subLevelNumber ?? subIdx + 1;
+                    const offsetClass =
+                      ZIGZAG_OFFSETS[subIdx % ZIGZAG_OFFSETS.length];
+
+                    return (
+                      <div
+                        key={nodeKey}
+                        className="relative z-10 w-full flex flex-col items-center"
+                      >
+                        {/* Positioned Circular Node */}
+                        <div
+                          className={`relative flex flex-col items-center transition-transform ${offsetClass}`}
+                        >
+                          {/* Floating "MULAI" bubble on the active next sub-level */}
+                          {isCurrentNext && !isPopoverOpen && (
+                            <div
+                              className={`mb-2 px-3 py-1 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] shadow-md text-[11px] font-extrabold tracking-wide animate-bounce ${theme.bubbleText}`}
+                            >
+                              MULAI
+                            </div>
+                          )}
+
+                          {/* Duolingo 3D Circular Button */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedNodeKey((prev) =>
+                                prev === nodeKey ? null : nodeKey
+                              )
+                            }
+                            aria-expanded={isPopoverOpen}
+                            aria-label={`Level ${unit.unitNumber} Sub-level ${subNum}: ${stage.title}`}
+                            className={`relative w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full border-b-[6px] flex items-center justify-center font-extrabold text-xl transition-all cursor-pointer active:border-b-0 active:translate-y-1.5 ${
+                              !unlocked
+                                ? "bg-stone-200 dark:bg-[#2A3045] border-stone-300 dark:border-[#1B1F2E] text-stone-400 dark:text-stone-500"
+                                : completed
+                                ? "bg-emerald-500 border-emerald-700 text-white shadow-lg shadow-emerald-500/20 hover:brightness-105"
+                                : `${theme.nodeActive} shadow-lg ring-8 ${theme.ring} hover:brightness-105`
+                            }`}
+                          >
+                            {!unlocked ? (
+                              <Lock className="w-6 h-6" />
+                            ) : completed ? (
+                              <Check className="w-8 h-8 stroke-[3]" />
+                            ) : (
+                              <Sparkles className="w-8 h-8 stroke-[2.2]" />
+                            )}
+                          </button>
+
+                          {/* Sub-level Label under Circle (larger & clean, no stars) */}
+                          <span className="mt-2.5 text-xs sm:text-sm font-extrabold text-stone-800 dark:text-stone-100 text-center max-w-[165px] sm:max-w-[190px] leading-snug">
+                            {stage.title}
+                          </span>
+                        </div>
+
+                        {/* Centered Duolingo-Style Node Popover Card */}
+                        {isPopoverOpen && (
+                          <div className="mt-3 w-full max-w-xs sm:max-w-sm rounded-3xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] shadow-2xl p-4 space-y-3 text-left">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
+                                    Level {unit.unitNumber} · Sub-level {subNum}
+                                  </span>
+                                  {!completed && unlocked && (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-sky-600 dark:text-sky-400">
+                                      <Gem className="w-3 h-3 fill-sky-400/30" />
+                                      +15
+                                    </span>
+                                  )}
+                                </div>
+                                <h3 className="text-base font-extrabold text-stone-900 dark:text-stone-100 leading-snug mt-0.5">
+                                  {stage.title}
+                                </h3>
+                                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 leading-relaxed">
+                                  {stage.subtitle}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedNodeKey(null)}
+                                aria-label="Tutup"
+                                className="p-1 rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer shrink-0"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[11px] font-bold text-stone-400 pt-1 border-t border-stone-100 dark:border-[#343B54]">
+                              <span>{stage.questions.length} soal</span>
+                              <span>
+                                {completed
+                                  ? `Terbaik: ${prog?.best_score ?? 0}/${stage.questions.length}`
+                                  : unlocked
+                                  ? "Siap dimainkan"
+                                  : "Terkunci"}
+                              </span>
+                            </div>
+
+                            {unlocked ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedNodeKey(null);
+                                  startStage(stage);
+                                }}
+                                className={`w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold border-b-4 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                                  completed
+                                    ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-700 text-white"
+                                    : `${theme.nodeActive} hover:brightness-105`
+                                }`}
+                              >
+                                <span>
+                                  {completed ? "Ulangi Latihan" : "Mulai Latihan"}
+                                </span>
+                                <ArrowRight className="w-4 h-4" />
+                              </button>
+                            ) : (
+                              <div className="w-full py-2.5 px-4 rounded-2xl bg-stone-100 dark:bg-[#1D2130] text-stone-500 dark:text-stone-400 text-xs font-extrabold text-center flex items-center justify-center gap-1.5">
+                                <Lock className="w-3.5 h-3.5" />
+                                Selesaikan tahap sebelumnya dulu
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

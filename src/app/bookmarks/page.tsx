@@ -18,17 +18,18 @@ import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { HskBadge } from "@/components/HskBadge";
 import { HanziScratchpad } from "@/components/HanziScratchpad";
-import { formatTime } from "@/lib/mandarin/processor";
+import { formatTime, getWordHskLevel } from "@/lib/mandarin/processor";
 import { speakMandarin } from "@/lib/mandarin/tts";
-import type {
-  HskLevel,
-  MandarinVideoBookmark,
-  MandarinWordBookmark,
+import {
+  formatHskLevelLabel,
+  type HskLevel,
+  type MandarinVideoBookmark,
+  type MandarinWordBookmark,
 } from "@/types/mandarin";
 
 export default function BookmarksPage() {
   const { user, loading: authLoading } = useAuth();
-  const { t } = usePreferences();
+  const { hskVersion, hskLevels, t } = usePreferences();
   const toast = useToast();
   const [tab, setTab] = useState<"words" | "videos">("words");
   const [hskFilter, setHskFilter] = useState<HskLevel | "all">("all");
@@ -64,10 +65,25 @@ export default function BookmarksPage() {
       .finally(() => setLoading(false));
   }, [user, authLoading]);
 
+  useEffect(() => {
+    if (hskVersion === "2.0" && hskFilter === 7) {
+      setHskFilter("all");
+    }
+  }, [hskVersion, hskFilter]);
+
+  const resolvedWords = useMemo(
+    () =>
+      words.map((w) => ({
+        ...w,
+        hsk_level: getWordHskLevel(w.hanzi, hskVersion, w.hsk_level),
+      })),
+    [words, hskVersion]
+  );
+
   const filteredWords = useMemo(() => {
-    if (hskFilter === "all") return words;
-    return words.filter((w) => w.hsk_level === hskFilter);
-  }, [words, hskFilter]);
+    if (hskFilter === "all") return resolvedWords;
+    return resolvedWords.filter((w) => w.hsk_level === hskFilter);
+  }, [resolvedWords, hskFilter]);
 
   const deleteWordBookmark = async (id: string) => {
     const res = await fetch(`/api/bookmarks/words?id=${encodeURIComponent(id)}`, {
@@ -210,7 +226,7 @@ export default function BookmarksPage() {
             >
               {t.allCount} ({words.length})
             </button>
-            {([1, 2, 3, 4, 5, 6] as HskLevel[]).map((lvl) => (
+            {hskLevels.map((lvl) => (
               <button
                 key={lvl}
                 type="button"
@@ -221,7 +237,7 @@ export default function BookmarksPage() {
                     : "bg-white dark:bg-[#262B3D] border-2 border-amber-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-amber-50 dark:hover:bg-stone-800"
                 }`}
               >
-                HSK {lvl}
+                {formatHskLevelLabel(lvl)}
               </button>
             ))}
           </div>
