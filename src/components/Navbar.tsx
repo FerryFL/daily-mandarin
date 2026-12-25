@@ -137,6 +137,7 @@ export function Navbar() {
                     <img
                       src={user.image}
                       alt={user.name}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -146,7 +147,11 @@ export function Navbar() {
 
                 {accountOpen && (
                   <div className="absolute right-0 mt-2.5 w-60 rounded-3xl bg-white dark:bg-[#23283A] border border-stone-200 dark:border-[#343B54] shadow-2xl p-3 z-50 space-y-2">
-                    <div className="px-2.5 py-2 rounded-2xl bg-stone-50 dark:bg-[#1B1F2E]">
+                    <Link
+                      href={`/profile/${user.id}`}
+                      onClick={() => setAccountOpen(false)}
+                      className="block px-2.5 py-2 rounded-2xl bg-stone-50 dark:bg-[#1B1F2E] hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors"
+                    >
                       <div className="flex items-center gap-1.5">
                         <p className="text-xs font-extrabold text-stone-900 dark:text-stone-100 truncate">
                           {user.name || "Pelajar"}
@@ -158,9 +163,9 @@ export function Navbar() {
                         )}
                       </div>
                       <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
-                        {user.email}
+                        Lihat profil
                       </p>
-                    </div>
+                    </Link>
 
                     <Link
                       href="/shop"
@@ -307,12 +312,20 @@ export function Navbar() {
           {loading ? (
             <div className="h-12 rounded-2xl bg-stone-100 dark:bg-[#1D2130] animate-pulse" />
           ) : user ? (
-            <div className="p-2.5 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] flex items-center gap-2.5">
+            <Link
+              href={`/profile/${user.id}`}
+              className={`p-2.5 rounded-2xl border flex items-center gap-2.5 transition-colors ${
+                isRouteActive("/profile")
+                  ? "bg-rose-50/70 dark:bg-rose-950/30 border-[#FF5A5F]"
+                  : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/60"
+              }`}
+            >
               {user.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={user.image}
                   alt={user.name}
+                  referrerPolicy="no-referrer"
                   className="w-9 h-9 rounded-full object-cover shrink-0"
                 />
               ) : (
@@ -332,10 +345,10 @@ export function Navbar() {
                   )}
                 </div>
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
-                  {user.email}
+                  Lihat profil
                 </p>
               </div>
-            </div>
+            </Link>
           ) : (
             <Link
               href="/login"

@@ -291,6 +291,21 @@ drop trigger if exists trg_mandarin_fill_blank_updated_at on public.mandarin_fil
 create trigger trg_mandarin_fill_blank_updated_at
   before update on public.mandarin_fill_blank_progress
   for each row execute function public.mandarin_set_updated_at();
+
+-- ============================================================================
+-- 5. Social Graph: Following & Followers
+-- ============================================================================
+create table if not exists public.mandarin_user_follows (
+  follower_id text not null references public.mandarin_user(id) on delete cascade,
+  following_id text not null references public.mandarin_user(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, following_id),
+  check (follower_id <> following_id)
+);
+create index if not exists idx_mandarin_user_follows_follower
+  on public.mandarin_user_follows(follower_id, created_at desc);
+create index if not exists idx_mandarin_user_follows_following
+  on public.mandarin_user_follows(following_id, created_at desc);
 `;
 
 async function main() {
