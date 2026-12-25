@@ -12,6 +12,7 @@ import type { CaptionToken, MandarinCaption } from "@/types/mandarin";
 interface WordDetailModalProps {
   token: CaptionToken | null;
   caption: MandarinCaption | null;
+  contextLabel?: string;
   isBookmarked: boolean;
   bookmarkLoading: boolean;
   isLoggedIn: boolean;
@@ -22,6 +23,7 @@ interface WordDetailModalProps {
 export function WordDetailModal({
   token,
   caption,
+  contextLabel,
   isBookmarked,
   bookmarkLoading,
   isLoggedIn,
@@ -134,7 +136,7 @@ export function WordDetailModal({
           {caption && (
             <div className="pt-3 border-t border-stone-200 dark:border-[#343B54]">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-400 block mb-1.5">
-                {t.contextInVideo}
+                {contextLabel || t.contextInVideo}
               </span>
               <div className="p-3 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border border-stone-200 dark:border-[#343B54] space-y-1">
                 <p className="text-base font-bold text-stone-900 dark:text-stone-100 hanzi-font">

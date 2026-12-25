@@ -702,26 +702,28 @@ export function VideoLearner({
         </button>
       </div>
 
-      {/* Main Responsive Layout: 1-Col on Mobile, 2-Col Studio on Desktop */}
+      {/* Main Responsive Layout: 1-Col on Mobile (sticky video above captions), 2-Col Studio on Desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Column: Custom Video Player + Horizontal Section Picker + Desktop Music-Player Deck */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Custom Video Player */}
-          <div className="rounded-3xl overflow-hidden border-4 border-white dark:border-[#3A415A] shadow-xl bg-stone-950">
-            <HybridVideoPlayer
-              ref={playerRef}
-              sourceType={video.source_type}
-              videoUrl={video.video_url}
-              youtubeId={video.youtube_id}
-              onTimeUpdate={handleTimeUpdate}
-              onPlayStateChange={handlePlayStateChange}
-              onPlayRequest={handlePlayRequest}
-              initialTime={effectiveInitialTime}
-              initialPlaybackRate={0.75}
-              customControls={true}
-              clipStart={clipStart}
-              clipEnd={clipEnd}
-            />
+        <div className="contents lg:block lg:col-span-7 lg:space-y-4">
+          {/* Custom Video Player (sticky on mobile so video stays visible while scrolling captions) */}
+          <div className="sticky top-[66px] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-2 pb-2 bg-[#F8F7F5]/95 dark:bg-[#1E2230]/95 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none">
+            <div className="rounded-3xl overflow-hidden border-4 border-white dark:border-[#3A415A] shadow-xl bg-stone-950">
+              <HybridVideoPlayer
+                ref={playerRef}
+                sourceType={video.source_type}
+                videoUrl={video.video_url}
+                youtubeId={video.youtube_id}
+                onTimeUpdate={handleTimeUpdate}
+                onPlayStateChange={handlePlayStateChange}
+                onPlayRequest={handlePlayRequest}
+                initialTime={effectiveInitialTime}
+                initialPlaybackRate={0.75}
+                customControls={true}
+                clipStart={clipStart}
+                clipEnd={clipEnd}
+              />
+            </div>
           </div>
 
           {/* Horizontal Scrollable Section Picker */}

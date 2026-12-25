@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo } from "react";
+import { playStageSuccessSfx } from "@/lib/mandarin/sfx";
 
 const COLORS = [
   "#FF5A5F", // coral
@@ -13,10 +14,11 @@ const COLORS = [
 ];
 
 /**
- * Plays a rich, lush ~2.5s celebratory fanfare with layered warm synth + bell harmonics
+ * [BACKUP] Previous ~2.5s celebratory synth fanfare with layered warm synth + bell harmonics
  * (ascending triumphant melody resolving into a sparkling Cmaj9 chord).
+ * Kept as backup in case we want to switch back from playStageSuccessSfx().
  */
-function playLuxuryFanfare() {
+export function playLuxuryFanfareSynthBackup() {
   if (typeof window === "undefined") return;
   try {
     const AudioCtx =
@@ -131,7 +133,7 @@ export function CelebrationSplash() {
   }, []);
 
   useEffect(() => {
-    playLuxuryFanfare();
+    playStageSuccessSfx();
   }, []);
 
   return (

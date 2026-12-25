@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -24,10 +24,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useGamification } from "@/components/GamificationProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { CelebrationSplash } from "@/components/CelebrationSplash";
 import { MandarinMascot } from "@/components/MandarinMascot";
 import { HskBadge } from "@/components/HskBadge";
+import { WordDetailModal } from "@/components/WordDetailModal";
 import {
   FILL_BLANK_STAGES,
   getStagesByHsk,
@@ -35,12 +37,20 @@ import {
   type FillBlankStage,
 } from "@/lib/mandarin/fill-blank-data";
 import {
+  buildCharBreakdown,
+  segmentAndAnnotate,
+} from "@/lib/mandarin/processor";
+import {
   preloadMandarin,
   speakMandarin,
   stopMandarinAudio,
 } from "@/lib/mandarin/tts";
-import { playCorrectSfx, playWrongSfx } from "@/lib/mandarin/sfx";
-import type { HskLevel } from "@/types/mandarin";
+import {
+  playCorrectSfx,
+  playStageFailSfx,
+  playWrongSfx,
+} from "@/lib/mandarin/sfx";
+import type { CaptionToken, HskLevel, MandarinCaption } from "@/types/mandarin";
 
 const HSK_LEVELS: HskLevel[] = [1, 2, 3, 4, 5, 6];
 const MAX_HEARTS = 3;
@@ -68,8 +78,8 @@ interface CompletionResult {
   outOfHearts?: boolean;
 }
 
-function shuffleOptions(opts: FillBlankOption[]): FillBlankOption[] {
-  const copy = [...opts];
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
@@ -85,9 +95,30 @@ function getClientTimezone(): string {
   }
 }
 
+function buildTokenFromOption(opt: FillBlankOption): CaptionToken {
+  const { tokens } = segmentAndAnnotate(opt.hanzi);
+  const first = tokens.find((tok) => !tok.is_punctuation);
+  if (first && first.text === opt.hanzi) {
+    return {
+      ...first,
+      pinyin: opt.pinyin || first.pinyin,
+      meaning_id: opt.meaningId || first.meaning_id,
+    };
+  }
+  return {
+    text: opt.hanzi,
+    pinyin: opt.pinyin,
+    meaning_id: opt.meaningId,
+    meaning_en: first?.meaning_en || "",
+    hsk_level: first?.hsk_level ?? null,
+    chars: buildCharBreakdown(opt.hanzi),
+  };
+}
+
 export default function PracticePage() {
   const { user, loading: authLoading } = useAuth();
-  const { refresh: refreshGamification } = useGamification();
+  const { refresh: refreshGamification, recordActivity } = useGamification();
+  const { t } = usePreferences();
   const toast = useToast();
 
   // Map view state
@@ -106,16 +137,48 @@ export default function PracticePage() {
     "idle" | "correct" | "wrong"
   >("idle");
   const [hearts, setHearts] = useState(MAX_HEARTS);
+  const [breakingHeartIdx, setBreakingHeartIdx] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [showPinyin, setShowPinyin] = useState(true);
   const [savingResult, setSavingResult] = useState(false);
   const [result, setResult] = useState<CompletionResult | null>(null);
+  const [selectedWord, setSelectedWord] = useState<CaptionToken | null>(null);
+  const [bookmarkedWords, setBookmarkedWords] = useState<Set<string>>(new Set());
+  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const correctSpeakTimerRef = useRef<number | null>(null);
+  const heartBreakTimerRef = useRef<number | null>(null);
+  const savingResultRef = useRef(false);
+
+  const clearPendingAudio = useCallback(() => {
+    if (correctSpeakTimerRef.current !== null) {
+      window.clearTimeout(correctSpeakTimerRef.current);
+      correctSpeakTimerRef.current = null;
+    }
+    stopMandarinAudio();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearPendingAudio();
+      if (heartBreakTimerRef.current !== null) {
+        window.clearTimeout(heartBreakTimerRef.current);
+      }
+    };
+  }, [clearPendingAudio]);
+
+  // Play stage fail SFX when showing the failed result screen (out of hearts / < 60%)
+  useEffect(() => {
+    if (result && !result.passed) {
+      playStageFailSfx();
+    }
+  }, [result]);
 
   // Fetch user progress
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       setProgressMap({});
+      setBookmarkedWords(new Set());
       setLoadingProgress(false);
       return;
     }
@@ -134,6 +197,17 @@ export default function PracticePage() {
       })
       .catch(() => {})
       .finally(() => setLoadingProgress(false));
+
+    fetch("/api/bookmarks/words")
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((json) => {
+        if (Array.isArray(json.data)) {
+          setBookmarkedWords(
+            new Set(json.data.map((row: { hanzi: string }) => row.hanzi))
+          );
+        }
+      })
+      .catch(() => {});
   }, [user, authLoading]);
 
   const stagesForHsk = useMemo(
@@ -162,29 +236,136 @@ export default function PracticePage() {
     [progressMap]
   );
 
-  const speak = (text: string) => {
-    speakMandarin(text, 0.95);
-  };
+  const speak = useCallback(
+    (text: string) => {
+      clearPendingAudio();
+      speakMandarin(text, 0.95);
+    },
+    [clearPendingAudio]
+  );
 
-  const startStage = useCallback((stage: FillBlankStage) => {
-    setActiveStage(stage);
-    setQuestionIdx(0);
-    setShuffledOptions(shuffleOptions(stage.questions[0].options));
-    setSelectedOption(null);
-    setCheckedState("idle");
-    setHearts(MAX_HEARTS);
-    setScore(0);
-    setResult(null);
-    setSavingResult(false);
-  }, []);
+  const startStage = useCallback(
+    (stage: FillBlankStage) => {
+      clearPendingAudio();
+      const shuffledQuestions = shuffleArray(stage.questions);
+      const randomizedStage: FillBlankStage = {
+        ...stage,
+        questions: shuffledQuestions,
+      };
+      setActiveStage(randomizedStage);
+      setQuestionIdx(0);
+      setShuffledOptions(shuffleArray(shuffledQuestions[0].options));
+      setSelectedOption(null);
+      setCheckedState("idle");
+      setHearts(MAX_HEARTS);
+      setBreakingHeartIdx(null);
+      setScore(0);
+      setResult(null);
+      setSelectedWord(null);
+      savingResultRef.current = false;
+      setSavingResult(false);
+    },
+    [clearPendingAudio]
+  );
 
   const exitStage = () => {
-    stopMandarinAudio();
+    if (savingResult) return;
+    clearPendingAudio();
+    setSelectedWord(null);
     setActiveStage(null);
     setResult(null);
   };
 
   const currentQuestion = activeStage?.questions[questionIdx] ?? null;
+
+  const sentenceTokens = useMemo(() => {
+    if (!currentQuestion) {
+      return { before: [] as CaptionToken[], after: [] as CaptionToken[] };
+    }
+    return {
+      before: currentQuestion.sentenceBefore
+        ? segmentAndAnnotate(currentQuestion.sentenceBefore).tokens
+        : [],
+      after: currentQuestion.sentenceAfter
+        ? segmentAndAnnotate(currentQuestion.sentenceAfter).tokens
+        : [],
+    };
+  }, [currentQuestion]);
+
+  const contextCaption = useMemo<MandarinCaption | null>(() => {
+    if (!currentQuestion || checkedState === "idle") return null;
+    return {
+      id: currentQuestion.id,
+      video_id: "",
+      section_id: null,
+      line_order: 0,
+      start_time: 0,
+      end_time: 0,
+      hanzi: currentQuestion.fullSentence,
+      pinyin: currentQuestion.fullPinyin,
+      meaning_id: currentQuestion.meaningId,
+      meaning_en: null,
+      tokens: [],
+    };
+  }, [currentQuestion, checkedState]);
+
+  const handleToggleWordBookmark = useCallback(
+    async (token: CaptionToken, caption: MandarinCaption | null) => {
+      if (!user) return;
+      setBookmarkLoading(true);
+      const alreadySaved = bookmarkedWords.has(token.text);
+
+      try {
+        if (alreadySaved) {
+          const res = await fetch(
+            `/api/bookmarks/words?hanzi=${encodeURIComponent(token.text)}`,
+            { method: "DELETE" }
+          );
+          if (res.ok) {
+            setBookmarkedWords((prev) => {
+              const next = new Set(prev);
+              next.delete(token.text);
+              return next;
+            });
+            toast.success(`"${token.text}" ${t.toastWordRemoved}`);
+          }
+        } else {
+          const res = await fetch("/api/bookmarks/words", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              hanzi: token.text,
+              pinyin: token.pinyin,
+              meaning_id: token.meaning_id || "-",
+              meaning_en: token.meaning_en || null,
+              hsk_level: token.hsk_level,
+              chars: token.chars ?? [],
+              context_sentence: caption?.hanzi ?? null,
+              context_pinyin: caption?.pinyin ?? null,
+              context_meaning_id: caption?.meaning_id ?? null,
+              context_meaning_en: caption?.meaning_en ?? null,
+              video_id: null,
+              video_title: activeStage
+                ? `Latihan HSK ${activeStage.hskLevel} · Level ${activeStage.stageNumber}`
+                : "Latihan",
+              timestamp_seconds: null,
+            }),
+          });
+          if (res.ok) {
+            setBookmarkedWords((prev) => new Set(prev).add(token.text));
+            toast.success(`"${token.text}" ${t.toastWordSaved}`);
+            recordActivity("bookmark", {
+              hanzi: token.text,
+              source: "practice",
+            });
+          }
+        }
+      } finally {
+        setBookmarkLoading(false);
+      }
+    },
+    [user, bookmarkedWords, activeStage, recordActivity, toast, t]
+  );
 
   // Auto-play voiceover when each question loads + preload current options & next question
   useEffect(() => {
@@ -202,7 +383,11 @@ export default function PracticePage() {
       ],
       0.95
     );
-  }, [currentQuestion, result, activeStage, questionIdx]);
+
+    return () => {
+      clearPendingAudio();
+    };
+  }, [currentQuestion, result, activeStage, questionIdx, clearPendingAudio]);
 
   const finishStage = useCallback(
     async (
@@ -237,6 +422,8 @@ export default function PracticePage() {
         return;
       }
 
+      if (savingResultRef.current) return;
+      savingResultRef.current = true;
       setSavingResult(true);
       try {
         const res = await fetch("/api/fill-blank/complete", {
@@ -314,6 +501,7 @@ export default function PracticePage() {
           outOfHearts,
         });
       } finally {
+        savingResultRef.current = false;
         setSavingResult(false);
       }
     },
@@ -327,19 +515,38 @@ export default function PracticePage() {
       setCheckedState("correct");
       setScore((prev) => prev + 1);
       playCorrectSfx();
+      if (correctSpeakTimerRef.current !== null) {
+        window.clearTimeout(correctSpeakTimerRef.current);
+      }
       const sentence = currentQuestion.fullSentence;
-      window.setTimeout(() => {
+      correctSpeakTimerRef.current = window.setTimeout(() => {
+        correctSpeakTimerRef.current = null;
         speakMandarin(sentence, 0.95);
       }, 420);
     } else {
       setCheckedState("wrong");
+      const lostIdx = hearts - 1;
       setHearts((prev) => Math.max(0, prev - 1));
+      if (lostIdx >= 0) {
+        setBreakingHeartIdx(lostIdx);
+        if (heartBreakTimerRef.current !== null) {
+          window.clearTimeout(heartBreakTimerRef.current);
+        }
+        heartBreakTimerRef.current = window.setTimeout(() => {
+          heartBreakTimerRef.current = null;
+          setBreakingHeartIdx(null);
+        }, 760);
+      }
       playWrongSfx();
     }
-  }, [currentQuestion, selectedOption, checkedState]);
+  }, [currentQuestion, selectedOption, checkedState, hearts]);
 
   const handleNext = useCallback(() => {
-    if (!activeStage || checkedState === "idle") return;
+    if (!activeStage || checkedState === "idle" || savingResult || savingResultRef.current) return;
+
+    // Stop any playing/pending audio from the previous question immediately
+    clearPendingAudio();
+    setSelectedWord(null);
 
     // If hearts hit 0 after a wrong answer, end run
     if (hearts <= 0) {
@@ -354,15 +561,22 @@ export default function PracticePage() {
     }
 
     setQuestionIdx(nextIdx);
-    setShuffledOptions(shuffleOptions(activeStage.questions[nextIdx].options));
+    setShuffledOptions(shuffleArray(activeStage.questions[nextIdx].options));
     setSelectedOption(null);
     setCheckedState("idle");
-  }, [activeStage, checkedState, hearts, questionIdx, score, finishStage]);
+  }, [activeStage, checkedState, savingResult, clearPendingAudio, hearts, questionIdx, score, finishStage]);
 
-  // Keyboard shortcuts during quiz (1-4 to pick option, Enter to check/next)
+  // Keyboard shortcuts during quiz (1-4 to pick option, Enter to check/next, Escape to close word modal)
   useEffect(() => {
     if (!activeStage || result) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (selectedWord) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setSelectedWord(null);
+        }
+        return;
+      }
       if (checkedState === "idle") {
         if (["1", "2", "3", "4"].includes(e.key)) {
           const idx = Number(e.key) - 1;
@@ -374,7 +588,7 @@ export default function PracticePage() {
           e.preventDefault();
           handleCheck();
         }
-      } else if (e.key === "Enter") {
+      } else if (e.key === "Enter" && !savingResult) {
         e.preventDefault();
         handleNext();
       }
@@ -384,9 +598,12 @@ export default function PracticePage() {
   }, [
     activeStage,
     result,
+    selectedWord,
     checkedState,
+    savingResult,
     shuffledOptions,
     selectedOption,
+    speak,
     handleCheck,
     handleNext,
   ]);
@@ -585,9 +802,10 @@ export default function PracticePage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
+            disabled={savingResult}
             onClick={exitStage}
             aria-label="Keluar latihan"
-            className="p-2 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-500 hover:text-stone-900 dark:hover:text-white cursor-pointer"
+            className="p-2 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-500 hover:text-stone-900 dark:hover:text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="w-4 h-4" />
           </button>
@@ -600,17 +818,83 @@ export default function PracticePage() {
           </div>
 
           {/* Hearts */}
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60">
-            {Array.from({ length: MAX_HEARTS }).map((_, idx) => (
-              <Heart
-                key={idx}
-                className={`w-4 h-4 transition-all ${
-                  idx < hearts
-                    ? "text-[#FF5A5F] fill-[#FF5A5F]"
-                    : "text-stone-300 dark:text-stone-600"
-                }`}
-              />
-            ))}
+          <div
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 ${
+              breakingHeartIdx !== null ? "animate-dm-hearts-shake" : ""
+            }`}
+          >
+            {Array.from({ length: MAX_HEARTS }).map((_, idx) => {
+              const isFilled = idx < hearts;
+              const isBreaking = idx === breakingHeartIdx;
+              return (
+                <span
+                  key={idx}
+                  className="relative inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7"
+                >
+                  <Heart
+                    className={`w-6 h-6 sm:w-7 sm:h-7 transition-all duration-300 ${
+                      isFilled
+                        ? "text-[#FF5A5F] fill-[#FF5A5F] scale-100"
+                        : isBreaking
+                        ? "text-stone-300/60 dark:text-stone-600/60 scale-90"
+                        : "text-stone-300 dark:text-stone-600 scale-95"
+                    }`}
+                  />
+                  {isBreaking && (
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+                    >
+                      <defs>
+                        <clipPath id={`heart-left-${idx}`}>
+                          <polygon points="0,0 12.5,0 10,8 13,13 10.5,18 12,24 0,24" />
+                        </clipPath>
+                        <clipPath id={`heart-right-${idx}`}>
+                          <polygon points="12.5,0 24,0 24,24 12,24 10.5,18 13,13 10,8" />
+                        </clipPath>
+                      </defs>
+                      {/* Left cracked half */}
+                      <g
+                        clipPath={`url(#heart-left-${idx})`}
+                        className="animate-dm-heart-crack-left"
+                      >
+                        <path
+                          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+                          fill="#FF5A5F"
+                          stroke="#E11D48"
+                          strokeWidth="1.5"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                      {/* Right cracked half */}
+                      <g
+                        clipPath={`url(#heart-right-${idx})`}
+                        className="animate-dm-heart-crack-right"
+                      >
+                        <path
+                          d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+                          fill="#FF5A5F"
+                          stroke="#E11D48"
+                          strokeWidth="1.5"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                      {/* Jagged crack flash down the middle */}
+                      <path
+                        d="M12.3 4.8 L10.2 9.2 L13.1 13 L10.8 17.6 L12 20.4"
+                        fill="none"
+                        stroke="#FFF1F2"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="animate-dm-heart-crack-flash"
+                      />
+                    </svg>
+                  )}
+                </span>
+              );
+            })}
           </div>
 
           <button
@@ -662,37 +946,103 @@ export default function PracticePage() {
             </button>
           </div>
 
-          {/* Hanzi Sentence with Blank */}
+          {/* Hanzi Sentence with Blank (click any Hanzi word for detail popup) */}
           <div className="text-center py-3">
-            <p className="hanzi-font text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100 leading-relaxed flex flex-wrap items-center justify-center gap-1.5">
-              {currentQuestion.sentenceBefore && (
-                <span>{currentQuestion.sentenceBefore}</span>
-              )}
-              <span
-                className={`inline-flex justify-center min-w-[54px] min-h-[44px] sm:min-h-[48px] px-3 py-1 rounded-2xl border-2 border-b-4 transition-all ${
-                  selectedOption ? "items-center" : "items-end pb-2"
-                } ${
-                  checkedState === "correct"
-                    ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-700 dark:text-emerald-300"
-                    : checkedState === "wrong"
-                    ? "bg-rose-50 dark:bg-rose-950/50 border-[#FF5A5F] text-[#FF5A5F]"
-                    : selectedOption
-                    ? "bg-sky-50 dark:bg-sky-950/40 border-sky-400 text-sky-700 dark:text-sky-300"
-                    : "bg-stone-100 dark:bg-[#1D2130] border-dashed border-stone-300 dark:border-[#444D6B] text-stone-400"
-                }`}
-              >
-                {selectedOption ? (
-                  selectedOption
+            <div className="hanzi-font text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100 leading-relaxed flex flex-wrap items-center justify-center gap-1">
+              {sentenceTokens.before.map((tok, idx) =>
+                tok.is_punctuation ? (
+                  <span key={`b-${idx}`} className="text-stone-500 dark:text-stone-400">
+                    {tok.text}
+                  </span>
                 ) : (
-                  <span
-                    aria-hidden="true"
-                    className="inline-block w-6 h-0.5 rounded-full bg-stone-400/80 dark:bg-stone-500"
-                  />
-                )}
-              </span>
-              {currentQuestion.sentenceAfter && (
-                <span>{currentQuestion.sentenceAfter}</span>
+                  <button
+                    key={`b-${idx}`}
+                    type="button"
+                    onClick={() => setSelectedWord(tok)}
+                    title="Klik untuk lihat arti & detail Hanzi"
+                    className={`px-1 py-0.5 rounded-xl border transition-colors cursor-pointer hover:border-[#FF5A5F] hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-[#FF5A5F] ${
+                      bookmarkedWords.has(tok.text)
+                        ? "bg-amber-100/80 dark:bg-amber-900/40 border-amber-400/70"
+                        : "border-transparent"
+                    }`}
+                  >
+                    {tok.text}
+                  </button>
+                )
               )}
+              {(() => {
+                const selectedOptObj = shuffledOptions.find(
+                  (o) => o.hanzi === selectedOption
+                );
+                const canInspectBlank = Boolean(
+                  selectedOptObj && checkedState !== "idle"
+                );
+                return (
+                  <button
+                    type="button"
+                    disabled={!canInspectBlank}
+                    onClick={() => {
+                      if (selectedOptObj && checkedState !== "idle") {
+                        setSelectedWord(buildTokenFromOption(selectedOptObj));
+                      }
+                    }}
+                    title={
+                      canInspectBlank
+                        ? "Klik untuk lihat arti & detail Hanzi"
+                        : undefined
+                    }
+                    className={`inline-flex justify-center min-w-[54px] min-h-[44px] sm:min-h-[48px] px-3 py-1 rounded-2xl border-2 border-b-4 transition-all ${
+                      selectedOption ? "items-center" : "items-end pb-2"
+                    } ${
+                      canInspectBlank
+                        ? "cursor-pointer hover:brightness-95"
+                        : "cursor-default"
+                    } ${
+                      checkedState === "correct"
+                        ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                        : checkedState === "wrong"
+                        ? "bg-rose-50 dark:bg-rose-950/50 border-[#FF5A5F] text-[#FF5A5F]"
+                        : selectedOption
+                        ? "bg-sky-50 dark:bg-sky-950/40 border-sky-400 text-sky-700 dark:text-sky-300"
+                        : "bg-stone-100 dark:bg-[#1D2130] border-dashed border-stone-300 dark:border-[#444D6B] text-stone-400"
+                    }`}
+                  >
+                    {selectedOption ? (
+                      selectedOption
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-6 h-0.5 rounded-full bg-stone-400/80 dark:bg-stone-500"
+                      />
+                    )}
+                  </button>
+                );
+              })()}
+              {sentenceTokens.after.map((tok, idx) =>
+                tok.is_punctuation ? (
+                  <span key={`a-${idx}`} className="text-stone-500 dark:text-stone-400">
+                    {tok.text}
+                  </span>
+                ) : (
+                  <button
+                    key={`a-${idx}`}
+                    type="button"
+                    onClick={() => setSelectedWord(tok)}
+                    title="Klik untuk lihat arti & detail Hanzi"
+                    className={`px-1 py-0.5 rounded-xl border transition-colors cursor-pointer hover:border-[#FF5A5F] hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-[#FF5A5F] ${
+                      bookmarkedWords.has(tok.text)
+                        ? "bg-amber-100/80 dark:bg-amber-900/40 border-amber-400/70"
+                        : "border-transparent"
+                    }`}
+                  >
+                    {tok.text}
+                  </button>
+                )
+              )}
+            </div>
+
+            <p className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 mt-1.5">
+              Klik kata Hanzi untuk lihat arti &amp; detailnya
             </p>
 
             {/* Pinyin line (shown immediately when Pinyin toggle is ON; hides answer pinyin until checked) */}
@@ -754,15 +1104,21 @@ export default function PracticePage() {
               <button
                 key={opt.hanzi}
                 type="button"
-                disabled={checkedState !== "idle"}
                 onClick={() => {
-                  setSelectedOption(opt.hanzi);
-                  speak(opt.hanzi);
+                  if (checkedState === "idle") {
+                    setSelectedOption(opt.hanzi);
+                    speak(opt.hanzi);
+                  } else {
+                    setSelectedWord(buildTokenFromOption(opt));
+                  }
                 }}
-                className={`relative p-4 rounded-2xl border-2 border-b-4 text-center transition-all ${
-                  checkedState === "idle"
-                    ? "cursor-pointer active:border-b-2 active:translate-y-0.5"
-                    : "cursor-default"
+                title={
+                  checkedState !== "idle"
+                    ? "Klik untuk lihat detail Hanzi"
+                    : undefined
+                }
+                className={`relative p-4 rounded-2xl border-2 border-b-4 text-center transition-all cursor-pointer active:border-b-2 active:translate-y-0.5 ${
+                  checkedState !== "idle" ? "hover:opacity-100 hover:border-[#FF5A5F]" : ""
                 } ${tileStyle}`}
               >
                 <span className="absolute top-2 left-2.5 text-[10px] font-extrabold text-stone-400 dark:text-stone-500">
@@ -811,7 +1167,7 @@ export default function PracticePage() {
                 Periksa Jawaban
               </button>
             ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <MandarinMascot
                     mood={checkedState === "correct" ? "celebrate" : "sad"}
@@ -840,10 +1196,12 @@ export default function PracticePage() {
                   type="button"
                   disabled={savingResult}
                   onClick={handleNext}
-                  className={`w-full sm:w-auto sm:min-w-[150px] shrink-0 py-3 px-6 rounded-2xl text-sm font-extrabold text-white border-b-4 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-2 ${
-                    checkedState === "correct"
-                      ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-700"
-                      : "bg-[#FF5A5F] hover:bg-rose-500 border-rose-800"
+                  className={`w-full py-3.5 px-6 rounded-2xl text-sm font-extrabold border-b-4 transition-all inline-flex items-center justify-center gap-2 ${
+                    savingResult
+                      ? "bg-stone-300 dark:bg-[#343B54] border-stone-400 dark:border-[#262B3D] text-stone-500 dark:text-stone-400 cursor-not-allowed opacity-80"
+                      : checkedState === "correct"
+                      ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-700 text-white active:border-b-0 active:translate-y-0.5 cursor-pointer"
+                      : "bg-[#FF5A5F] hover:bg-rose-500 border-rose-800 text-white active:border-b-0 active:translate-y-0.5 cursor-pointer"
                   }`}
                 >
                   <span>
@@ -855,12 +1213,24 @@ export default function PracticePage() {
                       ? "Lihat Hasil"
                       : "Lanjut"}
                   </span>
-                  <ArrowRight className="w-4 h-4" />
+                  {!savingResult && <ArrowRight className="w-4 h-4" />}
                 </button>
               </div>
             )}
           </div>
         </div>
+        <WordDetailModal
+          token={selectedWord}
+          caption={contextCaption}
+          contextLabel="Konteks Kalimat"
+          isBookmarked={
+            selectedWord ? bookmarkedWords.has(selectedWord.text) : false
+          }
+          bookmarkLoading={bookmarkLoading}
+          isLoggedIn={Boolean(user)}
+          onClose={() => setSelectedWord(null)}
+          onToggleBookmark={handleToggleWordBookmark}
+        />
       </div>
     );
   }

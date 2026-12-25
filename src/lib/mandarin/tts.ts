@@ -1,6 +1,7 @@
 "use client";
 
 let activeAudio: HTMLAudioElement | null = null;
+let playbackToken = 0;
 const clientBlobCache = new Map<string, string>();
 const inFlightFetches = new Map<string, Promise<string>>();
 let cachedSpeechVoice: SpeechSynthesisVoice | null = null;
@@ -54,6 +55,7 @@ function speakBrowserFallback(text: string, rate = 0.95) {
 }
 
 export function stopMandarinAudio() {
+  playbackToken += 1;
   if (activeAudio) {
     try {
       activeAudio.pause();
@@ -125,13 +127,20 @@ export async function speakMandarin(text: string, rate = 0.95): Promise<void> {
   if (!clean) return;
 
   stopMandarinAudio();
+  const token = playbackToken;
 
   try {
     const audioUrl = await fetchAudioBlobUrl(clean, rate);
+    if (token !== playbackToken) return;
     const audio = new Audio(audioUrl);
     activeAudio = audio;
     await audio.play();
+    if (token !== playbackToken) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
   } catch {
+    if (token !== playbackToken) return;
     speakBrowserFallback(clean, rate);
   }
 }
