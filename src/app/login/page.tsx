@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Sparkles } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePreferences } from "@/components/PreferencesProvider";
 
 export default function LoginPage() {
@@ -38,8 +39,8 @@ export default function LoginPage() {
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md bg-white dark:bg-[#262B3D] rounded-3xl border-2 border-amber-200 dark:border-stone-800 shadow-lg p-7 sm:p-9 space-y-6 text-center">
         <div className="space-y-3">
-          <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-[#FF5A5F] to-amber-500 text-white font-extrabold text-3xl hanzi-font flex items-center justify-center mx-auto shadow-md border-b-4 border-rose-700">
-            中
+          <div className="w-16 h-16 rounded-3xl bg-[#FF5A5F] text-white flex items-center justify-center mx-auto shadow-md border-b-4 border-rose-800 p-1.5">
+            <BrandLogo className="w-full h-full" />
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-xs font-extrabold">
             <Sparkles className="w-3.5 h-3.5" />

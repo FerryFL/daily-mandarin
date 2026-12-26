@@ -20,6 +20,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { StreakMenu } from "@/components/StreakMenu";
 
@@ -86,8 +87,8 @@ export function Navbar() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center font-extrabold text-xl hanzi-font shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all">
-              中
+            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all p-1">
+              <BrandLogo className="w-full h-full" />
             </span>
             <div className="leading-tight min-w-0">
               <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-sm sm:text-base block truncate">
@@ -257,8 +258,8 @@ export function Navbar() {
         {/* Sidebar Top: Brand Logo + Streak & Gems */}
         <div className="p-4 border-b border-stone-200 dark:border-[#343B54] space-y-3.5 shrink-0">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center font-extrabold text-xl hanzi-font shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all shrink-0">
-              中
+            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all shrink-0 p-1">
+              <BrandLogo className="w-full h-full" />
             </span>
             <div className="leading-tight min-w-0">
               <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-base block truncate">

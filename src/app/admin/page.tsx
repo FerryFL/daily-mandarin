@@ -611,10 +611,7 @@ export default function AdminDashboardPage() {
                   <button
                     type="button"
                     disabled={safeVideoPage <= 1}
-                    onClick={() => {
-                      setVideoPage((p) => Math.max(1, p - 1));
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    onClick={() => setVideoPage((p) => Math.max(1, p - 1))}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -650,10 +647,7 @@ export default function AdminDashboardPage() {
                           <button
                             key={item}
                             type="button"
-                            onClick={() => {
-                              setVideoPage(item);
-                              window.scrollTo({ top: 0, behavior: "smooth" });
-                            }}
+                            onClick={() => setVideoPage(item)}
                             className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
                               item === safeVideoPage
                                 ? "bg-[#FF5A5F] text-white shadow-xs"
@@ -669,10 +663,9 @@ export default function AdminDashboardPage() {
                   <button
                     type="button"
                     disabled={safeVideoPage >= totalVideoPages}
-                    onClick={() => {
-                      setVideoPage((p) => Math.min(totalVideoPages, p + 1));
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    onClick={() =>
+                      setVideoPage((p) => Math.min(totalVideoPages, p + 1))
+                    }
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
                   >
                     <span className="hidden sm:inline">Berikutnya</span>

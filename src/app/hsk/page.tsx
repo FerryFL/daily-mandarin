@@ -334,7 +334,7 @@ export default function HskStudyPage() {
       </div>
 
       {/* Word Cards Grid */}
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           {Array.from({ length: 12 }).map((_, i) => (
             <div
@@ -355,7 +355,11 @@ export default function HskStudyPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4 transition-opacity ${
+            loading ? "opacity-60 pointer-events-none" : ""
+          }`}
+        >
           {items.map((word, idx) => {
             const isSaved = bookmarkedWords.has(word.hanzi);
             return (
@@ -425,10 +429,7 @@ export default function HskStudyPage() {
           <button
             type="button"
             disabled={page <= 1}
-            onClick={() => {
-              setPage((p) => Math.max(1, p - 1));
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
             className="inline-flex items-center gap-1 px-4 py-2 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -442,10 +443,7 @@ export default function HskStudyPage() {
           <button
             type="button"
             disabled={page >= totalPages}
-            onClick={() => {
-              setPage((p) => Math.min(totalPages, p + 1));
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             className="inline-flex items-center gap-1 px-4 py-2 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-xs font-extrabold text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] disabled:opacity-40 cursor-pointer"
           >
             {isEn ? "Next" : "Berikutnya"}
