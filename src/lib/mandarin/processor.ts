@@ -10,8 +10,11 @@ import {
 } from "@/types/mandarin";
 
 /**
- * Unified HSK 2.0 + 3.0 dataset (11,470 words from complete-hsk-vocabulary):
+ * Unified HSK 2.0 + HSK 3.0 (2025 Final Syllabus) dataset (11,085 unique words):
  * [hsk2Level (0..6), hsk3Level (0..7 where 7 = HSK 7-9), englishMeaning]
+ *
+ * HSK 3.0 word data: hsk3-vocabulary by Yujay (hanzidrill.com/open-data), CC BY 4.0.
+ * Official word list from CLEC 《中文水平考试 HSK 考试大纲》 (Nov 2025).
  */
 export type FullHskEntry = [number, number, string];
 export type FullHskMap = Record<string, FullHskEntry>;
@@ -187,7 +190,7 @@ export function buildCharBreakdown(
 
 /**
  * Segments a Chinese sentence into word-level CaptionTokens using
- * Maximum Forward Matching against the 11,470-word Mandarin + HSK 2.0/3.0 dictionary,
+ * Maximum Forward Matching against the 11,085-word Mandarin + HSK 2.0/3.0 (2025) dictionary,
  * then fills context-aware Pinyin (from the full sentence via pinyin-pro),
  * HSK level, meanings, and char breakdown.
  */

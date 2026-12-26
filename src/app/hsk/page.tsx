@@ -219,7 +219,7 @@ export default function HskStudyPage() {
               }
               className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-50 dark:bg-rose-950/50 text-[#FF5A5F] border border-rose-200 dark:border-rose-900 hover:bg-rose-100 dark:hover:bg-rose-950 transition-colors"
             >
-              HSK {hskVersion}
+              HSK {hskVersion === "3.0" ? "3.0 (2025)" : hskVersion}
             </Link>
           </div>
           <p className="text-sm text-stone-500 dark:text-stone-400 mt-1">
@@ -452,6 +452,22 @@ export default function HskStudyPage() {
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
+      )}
+
+      {/* Attribution for HSK 3.0 (2025) open-source dataset */}
+      {hskVersion === "3.0" && (
+        <p className="text-center text-[11px] text-stone-400 dark:text-stone-500 pt-2">
+          HSK 3.0 (2025) word data:{" "}
+          <a
+            href="https://hanzidrill.com/open-data"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-[#FF5A5F] transition-colors"
+          >
+            hsk3-vocabulary
+          </a>{" "}
+          by Yujay (CC BY 4.0).
+        </p>
       )}
 
       {/* Centered Word Practice Modal with Free Handwriting */}

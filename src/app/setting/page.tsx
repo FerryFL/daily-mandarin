@@ -25,11 +25,11 @@ const HSK_OPTIONS: Array<{
 }> = [
   {
     version: "3.0",
-    title: "HSK 3.0",
+    title: "HSK 3.0 (2025)",
     badge: "Default",
     levelsLabel: "HSK 1–6 & 7–9",
-    wordCount: "~10.969 kata",
-    description: "Kurikulum terbaru dengan 9 tingkat.",
+    wordCount: "10.896 kata",
+    description: "Silabus final 2025 resmi dengan 9 tingkat (HSK 1: 300 kata, HSK 2: 200 kata).",
   },
   {
     version: "2.0",
