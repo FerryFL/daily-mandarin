@@ -409,7 +409,7 @@ export function Navbar() {
           aria-label="Navigasi utama mobile"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-t-2 border-stone-200 dark:border-[#343B54] shadow-[0_-6px_24px_rgba(0,0,0,0.08)] pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="px-2 py-2.5 grid grid-cols-6 gap-1">
+          <div className="px-2 pt-3 pb-3.5 grid grid-cols-6 gap-1">
             {mobileDockItems.map((item) => {
               const Icon = item.icon;
               const active = isRouteActive(item.href);
@@ -417,13 +417,13 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all min-w-0 ${
+                  className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-0.5 rounded-2xl transition-all min-w-0 ${
                     active
                       ? "bg-[#FF5A5F] text-white shadow-sm"
                       : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
                   }`}
                 >
-                  <Icon className="w-5 h-5 shrink-0" />
+                  <Icon className="w-[23px] h-[23px] shrink-0" />
                   <span className="text-[10px] font-extrabold leading-none truncate max-w-full">
                     {item.label}
                   </span>

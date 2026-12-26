@@ -133,7 +133,7 @@ export function StreakMenu({
               ? "Daily Streak"
               : "Streak Harian"
           }
-          className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold ${
+          className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl text-xs sm:text-[15px] font-extrabold ${
             isActiveToday
               ? "bg-[#FF5A5F] text-white border-2 border-[#FF5A5F] shadow-xs"
               : isFrozen
@@ -142,7 +142,7 @@ export function StreakMenu({
           }`}
         >
           <Flame
-            className={`w-4 h-4 sm:w-5 sm:h-5 ${
+            className={`w-3.5 h-3.5 sm:w-5 sm:h-5 ${
               isActiveToday
                 ? "text-white fill-white/90"
                 : isFrozen
@@ -157,9 +157,9 @@ export function StreakMenu({
         {!hideGems && (
           <span
             title={isEn ? "Gems Balance" : "Saldo Gems"}
-            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
+            className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl text-xs sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
           >
-            <Gem className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
+            <Gem className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
             <span className="tabular-nums leading-none">{data.gems}</span>
           </span>
         )}

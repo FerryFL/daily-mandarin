@@ -37,6 +37,43 @@ const GamificationContext = createContext<GamificationContextValue>({
   buyFreeze: async () => false,
 });
 
+const GAMIFICATION_CACHE_KEY = "daily-mandarin-cached-gamification";
+
+function readCachedGamification(userId: string): GamificationSummary | null {
+  try {
+    const raw = localStorage.getItem(GAMIFICATION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      userId?: string;
+      data?: GamificationSummary;
+    };
+    if (parsed?.userId === userId && parsed.data) {
+      return parsed.data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedGamification(
+  userId: string | null,
+  summary: GamificationSummary | null
+) {
+  try {
+    if (!userId || !summary) {
+      localStorage.removeItem(GAMIFICATION_CACHE_KEY);
+      return;
+    }
+    localStorage.setItem(
+      GAMIFICATION_CACHE_KEY,
+      JSON.stringify({ userId, data: summary })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function getClientTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Jakarta";
@@ -57,14 +94,21 @@ export function GamificationProvider({
   const [loading, setLoading] = useState(false);
   const [buyingFreeze, setBuyingFreeze] = useState(false);
   const freezeNotifiedRef = useRef(false);
+  const hasDataRef = useRef(false);
+  hasDataRef.current = data !== null;
+
+  const userId = user?.id ?? null;
 
   const refresh = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setData(null);
       return;
     }
 
-    setLoading(true);
+    // Only show loading skeleton when we don't already have cached data
+    if (!hasDataRef.current) {
+      setLoading(true);
+    }
     try {
       const tz = encodeURIComponent(getClientTimezone());
       const res = await fetch(`/api/gamification?tz=${tz}`, {
@@ -75,6 +119,7 @@ export function GamificationProvider({
       if (json.data) {
         const summary = json.data as GamificationSummary;
         setData(summary);
+        writeCachedGamification(userId, summary);
         if (summary.freeze_used_count > 0 && !freezeNotifiedRef.current) {
           freezeNotifiedRef.current = true;
           if (summary.freeze_gems_spent > 0) {
@@ -93,24 +138,33 @@ export function GamificationProvider({
     } finally {
       setLoading(false);
     }
-  }, [user, toast]);
+  }, [userId, toast]);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
+    if (!userId) {
       setData(null);
+      writeCachedGamification(null, null);
       freezeNotifiedRef.current = false;
       return;
     }
+
+    // Hydrate instantly from localStorage cache before background revalidation
+    const cached = readCachedGamification(userId);
+    if (cached) {
+      setData(cached);
+      hasDataRef.current = true;
+    }
+
     refresh();
-  }, [user, authLoading, refresh]);
+  }, [userId, authLoading, refresh]);
 
   const recordActivity = useCallback(
     async (
       type: ActivityType,
       meta: Record<string, unknown> = {}
     ): Promise<ActivityDelta | null> => {
-      if (!user) return null;
+      if (!userId) return null;
       try {
         const res = await fetch("/api/gamification/activity", {
           method: "POST",
@@ -128,6 +182,7 @@ export function GamificationProvider({
 
         if (summary) {
           setData(summary);
+          writeCachedGamification(userId, summary);
         }
 
         if (summary && delta) {
@@ -154,11 +209,11 @@ export function GamificationProvider({
         return null;
       }
     },
-    [user, toast]
+    [userId, toast]
   );
 
   const buyFreeze = useCallback(async (): Promise<boolean> => {
-    if (!user || buyingFreeze) return false;
+    if (!userId || buyingFreeze) return false;
     setBuyingFreeze(true);
     try {
       const res = await fetch("/api/gamification/freeze/buy", {
@@ -172,7 +227,9 @@ export function GamificationProvider({
         return false;
       }
       if (json.data) {
-        setData(json.data as GamificationSummary);
+        const summary = json.data as GamificationSummary;
+        setData(summary);
+        writeCachedGamification(userId, summary);
       }
       toast.success("❄️ Streak Freeze berhasil dibeli! Streak kamu terlindungi.");
       return true;
@@ -182,7 +239,7 @@ export function GamificationProvider({
     } finally {
       setBuyingFreeze(false);
     }
-  }, [user, buyingFreeze, toast]);
+  }, [userId, buyingFreeze, toast]);
 
   return (
     <GamificationContext.Provider
