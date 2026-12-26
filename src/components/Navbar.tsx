@@ -78,6 +78,7 @@ export function Navbar() {
     { href: "/practice", label: "Latihan", icon: Gamepad2 },
     { href: "/flashcards", label: "Flashcard", icon: Layers },
     { href: "/bookmarks", label: "Simpan", icon: Bookmark },
+    { href: "/leaderboard", label: "Peringkat", icon: Trophy },
   ];
 
   return (
@@ -100,22 +101,8 @@ export function Navbar() {
             </div>
           </Link>
 
-          {/* Right Side: Streak & Gems + Mobile Trophy + Mobile-only Account / Login */}
+          {/* Right Side: Streak + Mobile-only Account / Login */}
           <div className="flex items-center gap-2">
-            {/* Mobile-only Leaderboard Trophy Shortcut */}
-            <Link
-              href="/leaderboard"
-              aria-label={t.navLeaderboard}
-              title={t.navLeaderboard}
-              className={`md:hidden p-2 rounded-2xl border-2 transition-colors ${
-                isRouteActive("/leaderboard")
-                  ? "bg-amber-50 dark:bg-amber-950/50 border-amber-400 text-amber-600 dark:text-amber-300"
-                  : "border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-amber-500 hover:border-amber-400"
-              }`}
-            >
-              <Trophy className="w-4 h-4" />
-            </Link>
-
             {/* Streak & Gems (only shown when logged in) */}
             <StreakMenu />
 
@@ -422,7 +409,7 @@ export function Navbar() {
           aria-label="Navigasi utama mobile"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-t-2 border-stone-200 dark:border-[#343B54] shadow-[0_-6px_24px_rgba(0,0,0,0.08)] pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="px-2.5 py-3 grid grid-cols-5 gap-1.5">
+          <div className="px-2 py-2.5 grid grid-cols-6 gap-1">
             {mobileDockItems.map((item) => {
               const Icon = item.icon;
               const active = isRouteActive(item.href);
@@ -430,14 +417,14 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl transition-all ${
+                  className={`flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all min-w-0 ${
                     active
                       ? "bg-[#FF5A5F] text-white shadow-sm"
                       : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
                   }`}
                 >
-                  <Icon className="w-[22px] h-[22px] shrink-0" />
-                  <span className="text-[11px] font-extrabold leading-none truncate">
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="text-[10px] font-extrabold leading-none truncate max-w-full">
                     {item.label}
                   </span>
                 </Link>

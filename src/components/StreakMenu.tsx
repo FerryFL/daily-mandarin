@@ -27,7 +27,13 @@ const DAY_LABEL_EN: Record<string, string> = {
   Sab: "Sat",
 };
 
-export function StreakMenu({ fullWidth = false }: { fullWidth?: boolean } = {}) {
+export function StreakMenu({
+  fullWidth = false,
+  hideGems = false,
+}: {
+  fullWidth?: boolean;
+  hideGems?: boolean;
+} = {}) {
   const { user, loading: authLoading } = useAuth();
   const { data, loading } = useGamification();
   const { lang } = usePreferences();
@@ -63,7 +69,7 @@ export function StreakMenu({ fullWidth = false }: { fullWidth?: boolean } = {}) 
     return (
       <div
         className={`h-10 rounded-2xl bg-stone-200 dark:bg-[#262B3D] animate-pulse ${
-          fullWidth ? "w-full" : "w-36 rounded-full"
+          fullWidth ? "w-full" : hideGems ? "w-16" : "w-36 rounded-full"
         }`}
       />
     );
@@ -148,13 +154,15 @@ export function StreakMenu({ fullWidth = false }: { fullWidth?: boolean } = {}) 
         </span>
 
         {/* Gems Pill */}
-        <span
-          title={isEn ? "Gems Balance" : "Saldo Gems"}
-          className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
-        >
-          <Gem className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
-          <span className="tabular-nums leading-none">{data.gems}</span>
-        </span>
+        {!hideGems && (
+          <span
+            title={isEn ? "Gems Balance" : "Saldo Gems"}
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-sky-50 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 border-2 border-sky-200/90 dark:border-sky-800/70"
+          >
+            <Gem className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 dark:text-sky-400 fill-sky-400/30" />
+            <span className="tabular-nums leading-none">{data.gems}</span>
+          </span>
+        )}
       </button>
 
       {/* Clean, Informative Popover */}
