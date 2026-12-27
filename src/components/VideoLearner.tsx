@@ -61,6 +61,11 @@ export function VideoLearner({
   const isEn = lang === "en";
   const toast = useToast();
   const playerRef = useRef<HybridPlayerHandle | null>(null);
+  const stickyVideoRef = useRef<HTMLDivElement | null>(null);
+  const mobileDockRef = useRef<HTMLDivElement | null>(null);
+  const captionListRef = useRef<HTMLDivElement | null>(null);
+  const captionRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const prevAutoScrollKeyRef = useRef<string | null>(null);
   const isPlayingRef = useRef(false);
   const watchedSecondsRef = useRef(0);
   const videoActivitySentRef = useRef(false);
@@ -248,6 +253,66 @@ export function VideoLearner({
     isPlayingRef.current = playing;
     setIsPlaying(playing);
   }, []);
+
+  // Auto-scroll to keep the active caption line visible (especially on mobile between sticky video & bottom dock)
+  useEffect(() => {
+    const activeId = activeCaption?.id ?? null;
+    const scrollKey = `${selectedSectionIdx}:${activeId ?? ""}`;
+
+    // Skip auto-scroll on initial mount so the page opens cleanly at the top
+    if (prevAutoScrollKeyRef.current === null) {
+      prevAutoScrollKeyRef.current = scrollKey;
+      return;
+    }
+    if (prevAutoScrollKeyRef.current === scrollKey || !activeId) {
+      return;
+    }
+    prevAutoScrollKeyRef.current = scrollKey;
+
+    const rafId = window.requestAnimationFrame(() => {
+      const rowEl = captionRowRefs.current.get(activeId);
+      if (!rowEl) return;
+
+      const listEl = captionListRef.current;
+      const isInnerScrollable =
+        listEl != null &&
+        listEl.scrollHeight > listEl.clientHeight + 4 &&
+        window.getComputedStyle(listEl).overflowY !== "visible";
+
+      if (isInnerScrollable && listEl) {
+        const listRect = listEl.getBoundingClientRect();
+        const rowRect = rowEl.getBoundingClientRect();
+        const isAbove = rowRect.top < listRect.top + 8;
+        const isBelow = rowRect.bottom > listRect.bottom - 8;
+        if (isAbove || isBelow) {
+          const offsetWithinList = rowRect.top - listRect.top + listEl.scrollTop;
+          listEl.scrollTo({
+            top: Math.max(0, offsetWithinList - 12),
+            behavior: "smooth",
+          });
+        }
+        return;
+      }
+
+      // Mobile / window-scroll layout: keep row between sticky video player and fixed bottom dock
+      const stickyBottom =
+        stickyVideoRef.current?.getBoundingClientRect().bottom ?? 66;
+      const dockRect = mobileDockRef.current?.getBoundingClientRect();
+      const dockTop =
+        dockRect && dockRect.height > 0 ? dockRect.top : window.innerHeight;
+
+      const topBound = Math.max(0, stickyBottom) + 10;
+      const bottomBound = Math.max(topBound + 60, dockTop - 10);
+      const rowRect = rowEl.getBoundingClientRect();
+
+      if (rowRect.top < topBound || rowRect.bottom > bottomBound) {
+        const delta = rowRect.top - topBound;
+        window.scrollBy({ top: delta, behavior: "smooth" });
+      }
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeCaption?.id, selectedSectionIdx]);
 
   // Track active watch time and award daily video streak/gems after 45s
   useEffect(() => {
@@ -672,7 +737,7 @@ export function VideoLearner({
   );
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-48 lg:pb-8 space-y-5">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 lg:pb-8 space-y-5">
       {/* Top Breadcrumb & Video Meta */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
@@ -731,7 +796,10 @@ export function VideoLearner({
         {/* Left Column: Custom Video Player + Horizontal Section Picker + Desktop Music-Player Deck */}
         <div className="contents lg:block lg:col-span-7 lg:space-y-4">
           {/* Custom Video Player (sticky on mobile so video stays visible while scrolling captions) */}
-          <div className="sticky top-[66px] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-2 pb-2 bg-[#F8F7F5]/95 dark:bg-[#1E2230]/95 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none">
+          <div
+            ref={stickyVideoRef}
+            className="sticky top-[66px] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-2 pb-2 bg-[#F8F7F5]/95 dark:bg-[#1E2230]/95 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none"
+          >
             <div className="rounded-3xl overflow-hidden border-4 border-white dark:border-[#3A415A] shadow-xl bg-stone-950">
               <HybridVideoPlayer
                 ref={playerRef}
@@ -807,7 +875,10 @@ export function VideoLearner({
               </span>
             </div>
 
-            <div className="divide-y divide-stone-100 dark:divide-[#343B54] flex-1 min-h-0 lg:overflow-y-auto">
+            <div
+              ref={captionListRef}
+              className="divide-y divide-stone-100 dark:divide-[#343B54] flex-1 min-h-0 lg:overflow-y-auto"
+            >
               {sectionCaptions.length === 0 ? (
                 <div className="p-8 text-center text-sm text-stone-400">
                   {t.noCaptionsInSection}
@@ -818,6 +889,13 @@ export function VideoLearner({
                   return (
                     <div
                       key={cap.id}
+                      ref={(el) => {
+                        if (el) {
+                          captionRowRefs.current.set(cap.id, el);
+                        } else {
+                          captionRowRefs.current.delete(cap.id);
+                        }
+                      }}
                       className={`p-4 transition-all ${
                         isCurrent
                           ? "bg-rose-50/80 dark:bg-rose-950/35 border-l-4 border-l-[#FF5A5F]"
@@ -959,7 +1037,7 @@ export function VideoLearner({
       </div>
 
       {/* Caption Accuracy Reminder & Feedback Link */}
-      <div className="mt-5 mb-28 lg:mb-6 rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 px-4 py-3 flex items-start sm:items-center gap-2.5 text-xs text-stone-600 dark:text-stone-300">
+      <div className="mt-5 mb-0 lg:mb-6 rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 px-4 py-3 flex items-start sm:items-center gap-2.5 text-xs text-stone-600 dark:text-stone-300">
         <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5 sm:mt-0" />
         <p className="leading-relaxed">
           {isEn
@@ -979,7 +1057,10 @@ export function VideoLearner({
       </div>
 
       {/* Mobile Sticky Bottom Music-Player Dock */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30">
+      <div
+        ref={mobileDockRef}
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30"
+      >
         {renderMusicPlayerDeck(true)}
       </div>
 

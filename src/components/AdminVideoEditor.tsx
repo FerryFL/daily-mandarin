@@ -1044,7 +1044,7 @@ export function AdminVideoEditor({
     ) {
       setStatusMsg({
         type: "error",
-        text: "Durasi video melebihi 20 menit! Gunakan fitur Crop Video di bawah untuk memotong durasi maksimal 20 menit (1200 detik).",
+        text: "Durasi video melebihi 30 menit! Gunakan fitur Crop Video di bawah untuk memotong durasi maksimal 30 menit (1800 detik).",
       });
       return;
     }
@@ -1571,7 +1571,7 @@ export function AdminVideoEditor({
         </div>
       </section>
 
-      {/* 2. Custom Video Cropper (Max 20 Minutes) */}
+      {/* 2. Custom Video Cropper (Max 30 Minutes) */}
       <section className={cardClass}>
         <div className="flex items-center gap-2.5 border-b-2 border-amber-100 dark:border-[#343B54] pb-3">
           <span className="w-7 h-7 shrink-0 rounded-xl bg-amber-400 text-stone-950 text-xs font-extrabold flex items-center justify-center">
@@ -1579,10 +1579,10 @@ export function AdminVideoEditor({
           </span>
           <div>
             <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-              Crop Video (Maks. 20 Menit)
+              Crop Video (Maks. 30 Menit)
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Wajib crop jika durasi &gt; 20 menit.
+              Wajib crop jika durasi &gt; 30 menit.
             </p>
           </div>
         </div>

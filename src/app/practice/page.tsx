@@ -841,7 +841,7 @@ export default function PracticePage() {
       100;
 
     return (
-      <div className="max-w-2xl mx-auto px-4 pt-5 pb-44 sm:pt-7 sm:pb-40 space-y-5">
+      <div className="max-w-2xl mx-auto px-4 pt-5 pb-24 md:pb-32 sm:pt-7 space-y-5">
         {/* Top Session Bar: Close, Progress Bar, Hearts, Pinyin Toggle */}
         <div className="flex items-center gap-3">
           <button

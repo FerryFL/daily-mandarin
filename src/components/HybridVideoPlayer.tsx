@@ -30,7 +30,11 @@ interface HybridVideoPlayerProps {
   onPlayRequest?: () => boolean | void;
   initialTime?: number;
   initialPlaybackRate?: number;
-  /** When true, hides native YouTube/HTML5 controls and renders our custom player chrome */
+  /**
+   * When true, renders our custom player chrome overlay for self-hosted ("upload") videos.
+   * Note: For YouTube embeds, native YouTube controls are always kept unobstructed
+   * to comply with YouTube API Services ToS & Google Play policies.
+   */
   customControls?: boolean;
   /** Optional clip bounds for custom scrubber display */
   clipStart?: number;
@@ -131,7 +135,6 @@ export const HybridVideoPlayer = forwardRef<
   const ytContainerId = `yt-player-${reactId}`;
 
   const [localPlaying, setLocalPlaying] = useState(false);
-  const [isPlayerReady, setIsPlayerReady] = useState(sourceType === "upload");
   const [isBuffering, setIsBuffering] = useState(false);
   const [localTime, setLocalTime] = useState(initialTime);
   const [localDuration, setLocalDuration] = useState(0);
@@ -220,7 +223,6 @@ export const HybridVideoPlayer = forwardRef<
 
     let cancelled = false;
     ytReadyRef.current = false;
-    setIsPlayerReady(false);
     setIsBuffering(false);
 
     loadYouTubeIframeAPI().then(() => {
@@ -230,13 +232,13 @@ export const HybridVideoPlayer = forwardRef<
         videoId: youtubeId,
         playerVars: {
           rel: 0,
-          modestbranding: 1,
           playsinline: 1,
           cc_load_policy: 0,
           iv_load_policy: 3,
-          controls: customControls ? 0 : 1,
-          disablekb: customControls ? 1 : 0,
-          fs: customControls ? 0 : 1,
+          // Always keep native YouTube controls enabled & unobstructed (YouTube API ToS)
+          controls: 1,
+          disablekb: 0,
+          fs: 1,
           start: initialTime > 0 ? Math.floor(initialTime) : 0,
         },
         events: {
@@ -244,7 +246,6 @@ export const HybridVideoPlayer = forwardRef<
             if (cancelled) return;
             ytPlayerRef.current = event.target;
             ytReadyRef.current = true;
-            setIsPlayerReady(true);
             // Force-disable YouTube's built-in CC overlay
             try {
               event.target.unloadModule?.("captions");
@@ -362,8 +363,45 @@ export const HybridVideoPlayer = forwardRef<
     ytContainerId,
     initialTime,
     initialPlaybackRate,
-    customControls,
   ]);
+
+  // Pause YouTube playback when tab/app goes to background (YouTube ToS & Google Play compliance)
+  useEffect(() => {
+    if (sourceType !== "youtube") return;
+
+    const pauseIfBackgrounded = () => {
+      if (document.hidden) {
+        pendingPlayRef.current = false;
+        setIsBuffering(false);
+        if (ytReadyRef.current && ytPlayerRef.current) {
+          try {
+            ytPlayerRef.current.pauseVideo();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    const handlePageHide = () => {
+      pendingPlayRef.current = false;
+      setIsBuffering(false);
+      if (ytReadyRef.current && ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.pauseVideo();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", pauseIfBackgrounded);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", pauseIfBackgrounded);
+      window.removeEventListener("pagehide", handlePageHide);
+    };
+  }, [sourceType]);
 
   // Apply initialTime & initialPlaybackRate for HTML5 video
   useEffect(() => {
@@ -410,6 +448,9 @@ export const HybridVideoPlayer = forwardRef<
     }
   };
 
+  // Only use custom overlay on self-hosted HTML5 uploads; never obscure YouTube IFrame
+  const showUploadCustomOverlay = customControls && sourceType === "upload";
+
   return (
     <div
       ref={wrapperRef}
@@ -417,10 +458,7 @@ export const HybridVideoPlayer = forwardRef<
     >
       {sourceType === "youtube" ? (
         youtubeId ? (
-          <div
-            id={ytContainerId}
-            className={`w-full h-full ${customControls ? "pointer-events-none" : ""}`}
-          />
+          <div id={ytContainerId} className="w-full h-full" />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-stone-400 text-sm">
             YouTube Video ID tidak valid.
@@ -430,7 +468,7 @@ export const HybridVideoPlayer = forwardRef<
         <video
           ref={htmlVideoRef}
           src={videoUrl}
-          controls={!customControls}
+          controls={!showUploadCustomOverlay}
           playsInline
           className="w-full h-full object-contain"
           onLoadedMetadata={(e) => {
@@ -468,8 +506,8 @@ export const HybridVideoPlayer = forwardRef<
         />
       )}
 
-      {/* Custom Player Chrome Overlay (Tap to Play/Pause + Custom Scrubber + Fullscreen) */}
-      {customControls && (
+      {/* Custom Player Chrome Overlay (HTML5 upload videos only — never over YouTube IFrame) */}
+      {showUploadCustomOverlay && (
         <>
           {/* Clickable Video Surface to toggle Play/Pause */}
           <div
@@ -493,19 +531,8 @@ export const HybridVideoPlayer = forwardRef<
                 </span>
               </div>
             ) : !localPlaying ? (
-              <div className="flex flex-col items-center gap-2">
-                <div className="w-16 h-16 rounded-full bg-[#FF5A5F]/95 text-white flex items-center justify-center shadow-2xl border-4 border-white/80 transition-transform group-hover:scale-105">
-                  {!isPlayerReady && sourceType === "youtube" ? (
-                    <Loader2 className="w-7 h-7 animate-spin" />
-                  ) : (
-                    <Play className="w-7 h-7 fill-current ml-1" />
-                  )}
-                </div>
-                {!isPlayerReady && sourceType === "youtube" && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-black/70 text-[11px] font-bold text-white/90">
-                    Menyiapkan YouTube...
-                  </span>
-                )}
+              <div className="w-16 h-16 rounded-full bg-[#FF5A5F]/95 text-white flex items-center justify-center shadow-2xl border-4 border-white/80 transition-transform group-hover:scale-105">
+                <Play className="w-7 h-7 fill-current ml-1" />
               </div>
             ) : null}
           </div>
