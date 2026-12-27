@@ -6,8 +6,11 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronRight,
   Moon,
+  Scale,
   Settings,
+  Shield,
   Sparkles,
   Sun,
 } from "lucide-react";
@@ -179,6 +182,60 @@ export default function SettingPage() {
               </>
             )}
           </button>
+        </div>
+      </section>
+
+      {/* Legal & Information Card */}
+      <section className="bg-white dark:bg-[#262B3D] rounded-3xl border-2 border-stone-200 dark:border-[#343B54] p-5 sm:p-6 space-y-3 shadow-xs">
+        <div className="space-y-1">
+          <h2 className="text-lg font-extrabold text-stone-900 dark:text-stone-100">
+            Informasi &amp; Legalitas
+          </h2>
+          <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+            Kebijakan privasi, ketentuan layanan, dan prosedur hak cipta (DMCA).
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Link
+            href="/privacy"
+            className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/60 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#FF5A5F]/12 text-[#FF5A5F] flex items-center justify-center shrink-0">
+                <Shield className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-stone-900 dark:text-stone-100 truncate">
+                  Kebijakan Privasi
+                </p>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                  Privacy Policy &amp; hapus akun
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+          </Link>
+
+          <Link
+            href="/dmca"
+            className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F8F7F5] dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/60 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Scale className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-stone-900 dark:text-stone-100 truncate">
+                  Ketentuan &amp; DMCA
+                </p>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                  Hak cipta &amp; takedown notice
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+          </Link>
         </div>
       </section>
     </div>

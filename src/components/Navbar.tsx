@@ -400,6 +400,16 @@ export function Navbar() {
               {t.signOut}
             </button>
           )}
+
+          <div className="flex items-center justify-center gap-2 pt-1 text-[11px] font-semibold text-stone-400 dark:text-stone-500">
+            <Link href="/privacy" className="hover:text-[#FF5A5F] transition-colors">
+              Privasi
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/dmca" className="hover:text-[#FF5A5F] transition-colors">
+              Ketentuan &amp; DMCA
+            </Link>
+          </div>
         </div>
       </aside>
 

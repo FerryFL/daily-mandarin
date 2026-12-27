@@ -88,14 +88,27 @@ export default function LoginPage() {
           {loading ? t.connectingGoogle : t.continueWithGoogle}
         </button>
 
-        <div className="pt-2 border-t border-stone-100 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400">
-          {t.guestPrompt}{" "}
-          <Link
-            href="/"
-            className="font-extrabold text-[#FF5A5F] hover:underline"
-          >
-            {t.continueAsGuest}
-          </Link>
+        <div className="pt-2 border-t border-stone-100 dark:border-stone-800 space-y-2 text-xs text-stone-500 dark:text-stone-400">
+          <div>
+            {t.guestPrompt}{" "}
+            <Link
+              href="/"
+              className="font-extrabold text-[#FF5A5F] hover:underline"
+            >
+              {t.continueAsGuest}
+            </Link>
+          </div>
+          <p className="text-[11px] text-stone-400 dark:text-stone-500 leading-relaxed">
+            Dengan masuk, kamu menyetujui{" "}
+            <Link href="/privacy" className="underline hover:text-[#FF5A5F]">
+              Kebijakan Privasi
+            </Link>{" "}
+            &amp;{" "}
+            <Link href="/dmca" className="underline hover:text-[#FF5A5F]">
+              Ketentuan / DMCA
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </div>
