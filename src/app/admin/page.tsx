@@ -24,6 +24,9 @@ import {
   MessageSquareHeart,
   Clapperboard,
   Users,
+  Mail,
+  Search,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -61,6 +64,7 @@ export default function AdminDashboardPage() {
   const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>([]);
   const [defaultHomeSeries, setDefaultHomeSeries] = useState<string>("");
   const [savingDefaultSeries, setSavingDefaultSeries] = useState(false);
+  const [videoSearch, setVideoSearch] = useState("");
   const [videoPage, setVideoPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
@@ -134,12 +138,30 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const trimmedVideoSearch = videoSearch.trim().toLowerCase();
+  const filteredVideos = trimmedVideoSearch
+    ? videos.filter((v) => {
+        const haystack = [
+          v.title,
+          v.slug,
+          v.series || "",
+          v.category || "",
+          `hsk ${v.hsk_level}`,
+          v.hsk_level_max ? `hsk ${v.hsk_level_max}` : "",
+          v.is_published ? "published" : "draft",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(trimmedVideoSearch);
+      })
+    : videos;
+
   const totalVideoPages = Math.max(
     1,
-    Math.ceil(videos.length / ADMIN_VIDEOS_PER_PAGE)
+    Math.ceil(filteredVideos.length / ADMIN_VIDEOS_PER_PAGE)
   );
   const safeVideoPage = Math.min(videoPage, totalVideoPages);
-  const paginatedVideos = videos.slice(
+  const paginatedVideos = filteredVideos.slice(
     (safeVideoPage - 1) * ADMIN_VIDEOS_PER_PAGE,
     safeVideoPage * ADMIN_VIDEOS_PER_PAGE
   );
@@ -340,6 +362,13 @@ export default function AdminDashboardPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Link
+            href="/admin/emails"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] text-sm font-bold transition-colors shadow-xs"
+          >
+            <Mail className="w-4 h-4" />
+            Test Email
+          </Link>
+          <Link
             href="/admin/users"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] text-sm font-bold transition-colors shadow-xs"
           >
@@ -501,6 +530,58 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {/* Search Box */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={videoSearch}
+                onChange={(e) => {
+                  setVideoSearch(e.target.value);
+                  setVideoPage(1);
+                }}
+                placeholder="Cari judul video, serial, kategori, slug, atau HSK..."
+                aria-label="Cari video di admin"
+                className="w-full pl-10 pr-24 py-2.5 rounded-2xl text-sm border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#FF5A5F] shadow-xs transition-colors"
+              />
+              {videoSearch && (
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-stone-400 tabular-nums">
+                    {filteredVideos.length} hasil
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideoSearch("");
+                      setVideoPage(1);
+                    }}
+                    title="Hapus pencarian"
+                    className="p-1 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#1D2130] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {filteredVideos.length === 0 ? (
+              <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] p-10 text-center space-y-2.5 shadow-xs">
+                <Search className="w-8 h-8 text-stone-400 mx-auto" />
+                <p className="font-bold text-stone-800 dark:text-stone-100 text-sm">
+                  Tidak ada video yang cocok dengan &ldquo;{videoSearch.trim()}&rdquo;
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoSearch("");
+                    setVideoPage(1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] text-stone-700 dark:text-stone-200 hover:text-[#FF5A5F] text-xs font-bold cursor-pointer"
+                >
+                  Reset Pencarian
+                </button>
+              </div>
+            ) : (
             <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] overflow-hidden shadow-xs">
               <div className="divide-y divide-stone-100 dark:divide-[#343B54]">
                 {paginatedVideos.map((v) => (
@@ -600,11 +681,12 @@ export default function AdminDashboardPage() {
               ))}
               </div>
             </div>
+            )}
 
             {totalVideoPages > 1 && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
                 <p className="text-xs font-bold text-stone-400 tabular-nums">
-                  Halaman {safeVideoPage} dari {totalVideoPages} ({videos.length} video)
+                  Halaman {safeVideoPage} dari {totalVideoPages} ({filteredVideos.length} video)
                 </p>
 
                 <div className="flex items-center gap-1.5">

@@ -21,6 +21,23 @@ const naturalTitleCollator = new Intl.Collator(undefined, {
   sensitivity: "base",
 });
 
+function normalizeTitleForSort(title: string): string {
+  return title
+    .trim()
+    .replace(/\b(ep|eps|episode|part|pt|ch|vol)\.?\s*(\d)/gi, "$1 $2")
+    .replace(/([.#:-])\s*(\d)/g, "$1 $2")
+    .replace(/\s+/g, " ");
+}
+
+export function compareVideoTitles(a: string, b: string): number {
+  const normCmp = naturalTitleCollator.compare(
+    normalizeTitleForSort(a),
+    normalizeTitleForSort(b)
+  );
+  if (normCmp !== 0) return normCmp;
+  return naturalTitleCollator.compare(a, b);
+}
+
 export async function getPublishedVideosCached(): Promise<MandarinVideo[]> {
   const rows = await dbQuery<MandarinVideo>(
     `select * from public.mandarin_videos
@@ -42,7 +59,7 @@ export async function getPublishedVideosCached(): Promise<MandarinVideo[]> {
         v.clip_end_seconds != null ? Number(v.clip_end_seconds) : null,
       is_demo: Boolean(v.is_demo),
     }))
-    .sort((a, b) => naturalTitleCollator.compare(a.title, b.title));
+    .sort((a, b) => compareVideoTitles(a.title, b.title));
 }
 
 export async function getDemoVideoId(): Promise<string | null> {
