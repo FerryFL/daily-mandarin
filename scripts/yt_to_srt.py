@@ -199,6 +199,241 @@ def get_ffmpeg_path() -> str:
         return "ffmpeg"
 
 
+ZH_LANG_PRIORITY = [
+    "zh-hans",
+    "zh-cn",
+    "zh-sg",
+    "zh",
+    "zh-hant",
+    "zh-tw",
+    "zh-hk",
+]
+
+
+def _pick_chinese_sub_lang(tracks: dict[str, Any]) -> str | None:
+    if not isinstance(tracks, dict) or not tracks:
+        return None
+    lower_map = {k.lower(): k for k in tracks.keys()}
+    for pref in ZH_LANG_PRIORITY:
+        if pref in lower_map:
+            return lower_map[pref]
+    # Fallback: any track starting with "zh"
+    for k_low, orig in lower_map.items():
+        if k_low.startswith("zh"):
+            return orig
+    return None
+
+
+def _clean_caption_text(raw: str) -> str:
+    text = re.sub(r"<[^>]+>", "", raw)
+    text = text.replace("\u200b", "").replace("\ufeff", "")
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def _parse_timestamp_to_seconds(ts: str) -> float:
+    ts = ts.strip().replace(",", ".")
+    parts = ts.split(":")
+    if len(parts) == 3:
+        h, m, s = parts
+        return int(h) * 3600 + int(m) * 60 + float(s)
+    if len(parts) == 2:
+        m, s = parts
+        return int(m) * 60 + float(s)
+    return float(ts)
+
+
+def _parse_json3_subtitles(path: Path) -> list[dict[str, Any]]:
+    data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    events = data.get("events") or []
+    segments: list[dict[str, Any]] = []
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        segs = ev.get("segs")
+        if not segs or not isinstance(segs, list):
+            continue
+        start_ms = ev.get("tStartMs")
+        if start_ms is None:
+            continue
+        dur_ms = ev.get("dDurationMs") or 0
+        raw_text = "".join(str(s.get("utf8") or "") for s in segs if isinstance(s, dict))
+        text = _clean_caption_text(raw_text)
+        if not text:
+            continue
+        start_s = round(float(start_ms) / 1000.0, 2)
+        end_s = round((float(start_ms) + float(dur_ms)) / 1000.0, 2) if dur_ms > 0 else round(start_s + 2.0, 2)
+        if end_s <= start_s:
+            end_s = round(start_s + 0.4, 2)
+        segments.append({"start": start_s, "end": end_s, "text": text})
+    return segments
+
+
+def _parse_vtt_or_srt(path: Path) -> list[dict[str, Any]]:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    blocks = re.split(r"\n{2,}", raw)
+    segments: list[dict[str, Any]] = []
+    time_re = re.compile(
+        r"(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})"
+    )
+    for block in blocks:
+        lines = [l.strip() for l in block.split("\n") if l.strip()]
+        if not lines:
+            continue
+        ts_idx = -1
+        m = None
+        for i, line in enumerate(lines):
+            m = time_re.search(line)
+            if m:
+                ts_idx = i
+                break
+        if ts_idx == -1 or m is None:
+            continue
+        start_s = round(_parse_timestamp_to_seconds(m.group(1)), 2)
+        end_s = round(_parse_timestamp_to_seconds(m.group(2)), 2)
+        if end_s <= start_s:
+            end_s = round(start_s + 0.4, 2)
+        text = _clean_caption_text(" ".join(lines[ts_idx + 1 :]))
+        if not text:
+            continue
+        segments.append({"start": start_s, "end": end_s, "text": text})
+    return segments
+
+
+def fetch_youtube_captions(
+    url: str,
+    work_dir: Path,
+    clip_start: float | None,
+    clip_end: float | None,
+) -> tuple[list[dict[str, Any]], str, float | None, str]:
+    """
+    Fetches existing Mandarin subtitles (CC) directly from YouTube via yt-dlp
+    without downloading audio or running Whisper.
+    """
+    import yt_dlp
+
+    emit_progress("fetch_cc", 15, "Memeriksa daftar subtitle (CC) di YouTube...")
+
+    base_opts: dict[str, Any] = {
+        "skip_download": True,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "js_runtimes": {"node": {}},
+        "remote_components": ["ejs:github"],
+    }
+
+    cookies_file = os.environ.get("YT_DLP_COOKIES_FILE", "").strip().strip('"').strip("'")
+    if cookies_file and Path(cookies_file).is_file():
+        base_opts["cookiefile"] = cookies_file
+        log("Using YT_DLP_COOKIES_FILE for YouTube CC fetch.")
+
+    with yt_dlp.YoutubeDL(base_opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+        title = str(info.get("title") or "youtube-video")
+        duration = info.get("duration")
+        manual_subs = info.get("subtitles") or {}
+        auto_subs = info.get("automatic_captions") or {}
+
+    is_manual = True
+    chosen_lang = _pick_chinese_sub_lang(manual_subs)
+    if not chosen_lang:
+        is_manual = False
+        chosen_lang = _pick_chinese_sub_lang(auto_subs)
+
+    if not chosen_lang:
+        raise RuntimeError(
+            "Video ini tidak memiliki subtitle (CC) Mandarin di YouTube. Silakan pilih model Whisper untuk transkripsi audio."
+        )
+
+    source_kind = "manual" if is_manual else "auto"
+    emit_progress(
+        "fetch_cc",
+        50,
+        f"Mengunduh CC YouTube ({chosen_lang}, {source_kind})...",
+    )
+
+    dl_opts: dict[str, Any] = {
+        **base_opts,
+        "writesubtitles": is_manual,
+        "writeautomaticsub": not is_manual,
+        "subtitleslangs": [chosen_lang],
+        "subtitlesformat": "json3/vtt/srt/best",
+        "outtmpl": str(work_dir / "cc.%(ext)s"),
+    }
+
+    with yt_dlp.YoutubeDL(dl_opts) as ydl:
+        ydl.download([url])
+
+    sub_files = [
+        p
+        for p in work_dir.glob("cc.*")
+        if p.is_file() and p.suffix.lower() in {".json3", ".vtt", ".srt"}
+    ]
+    if not sub_files:
+        raise RuntimeError(
+            f"Subtitle CC ({chosen_lang}) terdeteksi, tetapi file gagal diunduh dari YouTube."
+        )
+
+    # Prefer json3 > vtt > srt
+    ext_rank = {".json3": 0, ".vtt": 1, ".srt": 2}
+    sub_files.sort(key=lambda p: ext_rank.get(p.suffix.lower(), 9))
+    sub_file = sub_files[0]
+
+    emit_progress("fetch_cc", 80, "Memproses & merapikan subtitle CC...")
+    if sub_file.suffix.lower() == ".json3":
+        raw_segments = _parse_json3_subtitles(sub_file)
+    else:
+        raw_segments = _parse_vtt_or_srt(sub_file)
+
+    try:
+        from opencc import OpenCC
+
+        cc = OpenCC("t2s")
+    except Exception:
+        cc = None
+
+    segments: list[dict[str, Any]] = []
+    for seg in raw_segments:
+        s = float(seg["start"])
+        e = float(seg["end"])
+        if clip_start is not None and e <= clip_start:
+            continue
+        if clip_end is not None and s >= clip_end:
+            continue
+        if clip_start is not None and s < clip_start:
+            s = round(clip_start, 2)
+        if clip_end is not None and e > clip_end:
+            e = round(clip_end, 2)
+        if e <= s:
+            continue
+
+        text = cc.convert(seg["text"]) if cc else seg["text"]
+        text = text.strip()
+        if not text:
+            continue
+
+        # Deduplicate consecutive identical lines (common in rolling VTT captions)
+        if segments and segments[-1]["text"] == text and abs(s - segments[-1]["end"]) < 0.6:
+            segments[-1]["end"] = max(segments[-1]["end"], e)
+            continue
+
+        segments.append({"start": s, "end": e, "text": text})
+
+    emit_progress(
+        "fetch_cc",
+        100,
+        f"CC YouTube ({chosen_lang}, {source_kind}) berhasil diambil! {len(segments)} kalimat Mandarin.",
+    )
+    return (
+        segments,
+        title,
+        float(duration) if duration is not None else None,
+        f"youtube-cc:{chosen_lang}:{source_kind}",
+    )
+
+
 def download_audio(url: str, work_dir: Path, ffmpeg_path: str) -> tuple[Path, str, float | None]:
     import yt_dlp
 
@@ -564,6 +799,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Convert YouTube video to Mandarin SRT locally.")
     parser.add_argument("--url", required=True, help="YouTube URL or 11-char video ID")
     parser.add_argument(
+        "--source",
+        default="whisper",
+        choices=["whisper", "youtube-cc"],
+        help="Subtitle source: whisper (local STT) or youtube-cc (existing YouTube captions)",
+    )
+    parser.add_argument(
         "--model",
         default="large-v3-turbo",
         choices=["tiny", "base", "small", "medium", "large-v3-turbo"],
@@ -583,25 +824,35 @@ def main() -> int:
 
     t0 = time.time()
     url = normalize_youtube_url(args.url)
-    ffmpeg_path = get_ffmpeg_path()
 
     with tempfile.TemporaryDirectory(prefix="daily_mandarin_srt_") as tmp:
         work_dir = Path(tmp)
-        audio_path, title, duration = download_audio(url, work_dir, ffmpeg_path)
-        wav_path, offset = prepare_wav(
-            audio_path,
-            work_dir,
-            ffmpeg_path,
-            args.clip_start,
-            args.clip_end,
-        )
-        segments, device = transcribe_audio(
-            wav_path,
-            args.model,
-            offset,
-            use_vad=not args.no_vad,
-            context_hint=args.context,
-        )
+        if args.source == "youtube-cc":
+            segments, title, duration, device = fetch_youtube_captions(
+                url,
+                work_dir,
+                args.clip_start,
+                args.clip_end,
+            )
+            used_model = "youtube-cc"
+        else:
+            ffmpeg_path = get_ffmpeg_path()
+            audio_path, title, duration = download_audio(url, work_dir, ffmpeg_path)
+            wav_path, offset = prepare_wav(
+                audio_path,
+                work_dir,
+                ffmpeg_path,
+                args.clip_start,
+                args.clip_end,
+            )
+            segments, device = transcribe_audio(
+                wav_path,
+                args.model,
+                offset,
+                use_vad=not args.no_vad,
+                context_hint=args.context,
+            )
+            used_model = args.model
 
     if args.translate_id and segments:
         segments = translate_segments_to_id(segments)
@@ -619,7 +870,7 @@ def main() -> int:
     payload = {
         "title": title,
         "duration": duration,
-        "model": args.model,
+        "model": used_model,
         "device": device,
         "elapsedSeconds": elapsed,
         "segmentCount": len(segments),

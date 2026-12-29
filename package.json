@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "db:push": "node --env-file=.env scripts/db-push.mjs",
-    "db:seed": "node --env-file=.env scripts/db-seed.mjs"
+    "db:seed": "node --env-file=.env scripts/db-seed.mjs",
+    "tts:pregen": "node scripts/pregenerate-tts-r2.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
@@ -16,7 +17,6 @@
     "@types/pg": "^8.23.1",
     "better-auth": "^1.7.31",
     "lucide-react": "^0.511.0",
-    "msedge-tts": "^2.1.1",
     "next": "^15.3.2",
     "pg": "^8.23.1",
     "pinyin-pro": "^3.26.0",

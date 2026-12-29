@@ -220,7 +220,7 @@ export function AdminVideoEditor({
   const [uploadingFile, setUploadingFile] = useState(false);
   const [fetchingYtCaptions, setFetchingYtCaptions] = useState(false);
   const [whisperModel, setWhisperModel] = useState<
-    "base" | "small" | "medium" | "large-v3-turbo"
+    "youtube-cc" | "base" | "small" | "medium" | "large-v3-turbo"
   >("large-v3-turbo");
   const [translationMode, setTranslationMode] = useState<
     "gemini" | "google" | "none"
@@ -717,11 +717,19 @@ export function AdminVideoEditor({
       return;
     }
     setGeneratingWhisperSrt(true);
-    setWhisperProgress({
-      stage: "download_audio",
-      percent: 0,
-      message: "Memulai proses lokal...",
-    });
+    setWhisperProgress(
+      whisperModel === "youtube-cc"
+        ? {
+            stage: "fetch_cc",
+            percent: 0,
+            message: "Memeriksa subtitle (CC) di YouTube...",
+          }
+        : {
+            stage: "download_audio",
+            percent: 0,
+            message: "Memulai proses lokal...",
+          }
+    );
     setStatusMsg(null);
     try {
       const res = await fetch("/api/admin/transcribe-youtube", {
@@ -845,7 +853,11 @@ export function AdminVideoEditor({
       setSectionFilter("all");
       setGeneratedSrt(result.srt ?? null);
       if (result.srt) setSrtInput(result.srt);
-      setHanziFileName(`whisper-${result.model ?? whisperModel}.srt`);
+      setHanziFileName(
+        (result.model ?? whisperModel) === "youtube-cc"
+          ? "youtube-cc.srt"
+          : `whisper-${result.model ?? whisperModel}.srt`
+      );
       const hasTranslated = nextCaptions.some(
         (c) => c.meaning_id && c.meaning_id.trim().length > 0
       );
@@ -879,7 +891,10 @@ export function AdminVideoEditor({
 
       setStatusMsg({
         type: "success",
-        text: `SRT Mandarin berhasil di-generate (${nextCaptions.length} kalimat, ${nextSections.length} section, model ${result.model}, ${result.elapsedSeconds}s)! Kamu juga bisa klik Download .SRT.`,
+        text:
+          (result.model ?? whisperModel) === "youtube-cc"
+            ? `CC YouTube berhasil diambil (${nextCaptions.length} kalimat, ${nextSections.length} section, ${result.elapsedSeconds}s)! Kamu juga bisa klik Download .SRT.`
+            : `SRT Mandarin berhasil di-generate (${nextCaptions.length} kalimat, ${nextSections.length} section, model ${result.model}, ${result.elapsedSeconds}s)! Kamu juga bisa klik Download .SRT.`,
       });
     } catch (err) {
       setStatusMsg({
@@ -1648,13 +1663,17 @@ export function AdminVideoEditor({
                   Auto-Generate dari YouTube
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200/80 dark:bg-[#262B3D] text-stone-600 dark:text-stone-300">
-                  {whisperModel} ·{" "}
+                  {whisperModel === "youtube-cc"
+                    ? "YouTube CC (Instan)"
+                    : whisperModel}{" "}
+                  ·{" "}
                   {translationMode === "gemini"
                     ? "Gemini AI"
                     : translationMode === "google"
                     ? "Google"
                     : "Hanzi saja"}
-                  {disableVad ? " · BGM Ramai" : " · Suara Bersih"}
+                  {whisperModel !== "youtube-cc" &&
+                    (disableVad ? " · BGM Ramai" : " · Suara Bersih")}
                 </span>
                 {(clipStart > 0 || clipEnd !== null) && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-mono">
@@ -1697,7 +1716,9 @@ export function AdminVideoEditor({
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    Generate SRT
+                    {whisperModel === "youtube-cc"
+                      ? "Ambil CC YouTube"
+                      : "Generate SRT"}
                   </>
                 )}
               </button>
@@ -1709,13 +1730,21 @@ export function AdminVideoEditor({
                   value={whisperModel}
                   onChange={(e) =>
                     setWhisperModel(
-                      e.target.value as "base" | "small" | "medium" | "large-v3-turbo"
+                      e.target.value as
+                        | "youtube-cc"
+                        | "base"
+                        | "small"
+                        | "medium"
+                        | "large-v3-turbo"
                     )
                   }
                   disabled={generatingWhisperSrt}
-                  aria-label="Pilih model Whisper"
+                  aria-label="Pilih sumber atau model subtitle"
                   className={`${compactInputClass} font-bold`}
                 >
+                  <option value="youtube-cc">
+                    YouTube CC: Ambil Subtitle Bawaan (Instan)
+                  </option>
                   <option value="large-v3-turbo">Whisper: Large-v3-Turbo (Terbaik)</option>
                   <option value="medium">Whisper: Medium</option>
                   <option value="small">Whisper: Small (Ringan)</option>
@@ -1738,16 +1767,18 @@ export function AdminVideoEditor({
                   <option value="none">Tanpa Terjemah (Hanzi .SRT saja)</option>
                 </select>
 
-                <select
-                  value={disableVad ? "bgm" : "clean"}
-                  onChange={(e) => setDisableVad(e.target.value === "bgm")}
-                  disabled={generatingWhisperSrt}
-                  aria-label="Mode Audio transkripsi"
-                  className={`${compactInputClass} font-bold`}
-                >
-                  <option value="bgm">Mode Audio: Kartun / Film (BGM Ramai)</option>
-                  <option value="clean">Mode Audio: Podcast / Vlog (Suara Bersih)</option>
-                </select>
+                {whisperModel !== "youtube-cc" && (
+                  <select
+                    value={disableVad ? "bgm" : "clean"}
+                    onChange={(e) => setDisableVad(e.target.value === "bgm")}
+                    disabled={generatingWhisperSrt}
+                    aria-label="Mode Audio transkripsi"
+                    className={`${compactInputClass} font-bold`}
+                  >
+                    <option value="bgm">Mode Audio: Kartun / Film (BGM Ramai)</option>
+                    <option value="clean">Mode Audio: Podcast / Vlog (Suara Bersih)</option>
+                  </select>
+                )}
               </div>
             )}
 
@@ -1780,7 +1811,11 @@ export function AdminVideoEditor({
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-stone-950">
-                      {whisperProgress?.stage === "download_audio"
+                      {whisperProgress?.stage === "fetch_cc"
+                        ? translationMode !== "none"
+                          ? "1/2 Ambil CC YouTube"
+                          : "Ambil CC YouTube"
+                        : whisperProgress?.stage === "download_audio"
                         ? translationMode !== "none"
                           ? "1/5 Download Audio"
                           : "1/4 Download Audio"
@@ -1797,7 +1832,9 @@ export function AdminVideoEditor({
                           ? "4/5 Transkripsi"
                           : "4/4 Transkripsi"
                         : whisperProgress?.stage === "translate_id"
-                        ? "5/5 Terjemahan ID"
+                        ? whisperModel === "youtube-cc"
+                          ? "2/2 Terjemahan ID"
+                          : "5/5 Terjemahan ID"
                         : "Memproses"}
                     </span>
                     <span className="font-bold text-stone-700 dark:text-stone-200 truncate">

@@ -14,6 +14,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const ALLOWED_MODELS = new Set([
+  "youtube-cc",
   "tiny",
   "base",
   "small",
@@ -259,17 +260,20 @@ export async function POST(req: NextRequest) {
 
   const pythonExe = resolvePythonExecutable();
   const youtubeWatchUrl = `https://www.youtube.com/watch?v=${youtubeId}`;
-  const cliArgs = [`--url=${youtubeWatchUrl}`, "--model", model, "--stream"];
+  const isYoutubeCc = model === "youtube-cc";
+  const cliArgs = isYoutubeCc
+    ? [`--url=${youtubeWatchUrl}`, "--source", "youtube-cc", "--stream"]
+    : [`--url=${youtubeWatchUrl}`, "--source", "whisper", "--model", model, "--stream"];
   // When Gemini API key is configured, run Gemini proofread + translate in Node
   // instead of Python Google Translate.
   if (translateId && !useGeminiForTranslation) {
     cliArgs.push("--translate-id");
   }
-  if (disableVad) {
+  if (!isYoutubeCc && disableVad) {
     cliArgs.push("--no-vad");
   }
   const combinedContext = [videoTitle, contextHint].filter(Boolean).join(" — ");
-  if (combinedContext) {
+  if (!isYoutubeCc && combinedContext) {
     cliArgs.push(`--context=${combinedContext.slice(0, 200)}`);
   }
   if (clipStart !== null && clipStart > 0) {
@@ -404,8 +408,9 @@ export async function POST(req: NextRequest) {
             sentFinal = true;
             sendLine({
               type: "error",
-              error:
-                "Audio berhasil diproses, tetapi tidak ada ucapan Mandarin yang terdeteksi pada rentang video ini.",
+              error: isYoutubeCc
+                ? "Subtitle CC berhasil diambil, tetapi tidak ada teks Mandarin pada rentang waktu clip yang dipilih."
+                : "Audio berhasil diproses, tetapi tidak ada ucapan Mandarin yang terdeteksi pada rentang video ini.",
             });
             closeStream();
             return;
