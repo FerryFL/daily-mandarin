@@ -73,16 +73,26 @@ export async function getDemoVideoId(): Promise<string | null> {
 }
 
 export async function getDefaultHomeSeries(): Promise<string | null> {
+  const { defaultSeries } = await getDefaultHomeFilters();
+  return defaultSeries;
+}
+
+export async function getDefaultHomeFilters(): Promise<{
+  defaultCategory: string | null;
+  defaultSeries: string | null;
+}> {
   try {
-    const rows = await dbQuery<{ value: string | null }>(
-      `select value from public.mandarin_app_settings
-       where key = 'default_home_series'
-       limit 1`
+    const rows = await dbQuery<{ key: string; value: string | null }>(
+      `select key, value from public.mandarin_app_settings
+       where key in ('default_home_series', 'default_home_category')`
     );
-    const val = rows[0]?.value?.trim();
-    return val ? val : null;
+    const map = new Map(rows.map((r) => [r.key, r.value?.trim() || null]));
+    return {
+      defaultCategory: map.get("default_home_category") ?? null,
+      defaultSeries: map.get("default_home_series") ?? null,
+    };
   } catch {
-    return null;
+    return { defaultCategory: null, defaultSeries: null };
   }
 }
 

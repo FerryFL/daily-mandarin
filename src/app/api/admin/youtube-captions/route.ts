@@ -1,6 +1,134 @@
 import { NextRequest, NextResponse } from "next/server";
+import { spawn } from "child_process";
+import fs from "fs";
+import path from "path";
 import { requireAdminUser } from "@/lib/auth-server";
 import { segmentAndAnnotate } from "@/lib/mandarin/processor";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
+function resolvePythonExecutable(): string {
+  if (
+    process.env.WHISPER_PYTHON_PATH &&
+    fs.existsSync(process.env.WHISPER_PYTHON_PATH)
+  ) {
+    return process.env.WHISPER_PYTHON_PATH;
+  }
+  const winVenv = path.join(
+    process.cwd(),
+    ".venv-whisper",
+    "Scripts",
+    "python.exe"
+  );
+  if (fs.existsSync(winVenv)) return winVenv;
+  const unixVenv = path.join(process.cwd(), ".venv-whisper", "bin", "python");
+  if (fs.existsSync(unixVenv)) return unixVenv;
+  return process.platform === "win32" ? "python" : "python3";
+}
+
+async function fetchViaYtDlp(
+  youtubeId: string,
+  source: "youtube-cc" | "youtube-cc-id" | "youtube-cc-both",
+  clipStart: number,
+  clipEnd: number | null
+): Promise<{
+  title?: string;
+  cues: RawCue[];
+  trackUsed: string;
+  idCues?: RawCue[];
+  idTrackUsed?: string | null;
+} | null> {
+  const scriptPath = path.join(process.cwd(), "scripts", "yt_to_srt.py");
+  if (!fs.existsSync(scriptPath)) return null;
+
+  const pythonExe = resolvePythonExecutable();
+  const args = [
+    scriptPath,
+    `--url=https://www.youtube.com/watch?v=${youtubeId}`,
+    "--source",
+    source,
+    "--json",
+  ];
+  if (clipStart > 0) {
+    args.push("--clip-start", String(Math.max(0, clipStart - 1)));
+  }
+  if (clipEnd !== null) {
+    args.push("--clip-end", String(clipEnd + 1));
+  }
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(pythonExe, args, {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PYTHONUTF8: "1",
+        PYTHONIOENCODING: "utf-8",
+        PYTHONUNBUFFERED: "1",
+      },
+      windowsHide: true,
+    });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => {
+      stdout += d.toString("utf-8");
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d.toString("utf-8");
+    });
+    child.on("error", () => resolve(null));
+    child.on("close", (code) => {
+      const lines = stdout
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("{"));
+      const lastJson = lines[lines.length - 1];
+
+      if (lastJson) {
+        try {
+          const parsed = JSON.parse(lastJson) as {
+            error?: string;
+            title?: string;
+            device?: string;
+            idDevice?: string | null;
+            segments?: RawCue[];
+            idSegments?: RawCue[] | null;
+          };
+          if (parsed.error) {
+            reject(new Error(parsed.error));
+            return;
+          }
+          if (Array.isArray(parsed.segments) && parsed.segments.length > 0) {
+            resolve({
+              title: parsed.title,
+              cues: parsed.segments,
+              trackUsed:
+                parsed.device || (source === "youtube-cc-id" ? "id" : "zh"),
+              idCues: Array.isArray(parsed.idSegments)
+                ? parsed.idSegments
+                : undefined,
+              idTrackUsed: parsed.idDevice ?? null,
+            });
+            return;
+          }
+        } catch {
+          // fall through
+        }
+      }
+
+      if (code !== 0) {
+        reject(
+          new Error(
+            stderr.trim() || "Gagal mengambil CC dari YouTube."
+          )
+        );
+        return;
+      }
+      resolve(null);
+    });
+  });
+}
 
 interface CaptionTrack {
   baseUrl: string;
@@ -169,6 +297,8 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const youtubeId: string = body.youtubeId;
+  const mode: "full" | "indonesian" =
+    body.mode === "indonesian" ? "indonesian" : "full";
   const clipStart = Math.max(0, Number(body.clipStart) || 0);
   const clipEnd =
     body.clipEnd != null && body.clipEnd !== "" ? Number(body.clipEnd) : null;
@@ -180,22 +310,193 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let ytDlpError: string | null = null;
+
+  if (mode === "indonesian") {
+    try {
+      const ytDlpResult = await fetchViaYtDlp(
+        youtubeId,
+        "youtube-cc-id",
+        clipStart,
+        clipEnd
+      );
+      if (ytDlpResult && ytDlpResult.cues.length > 0) {
+        return NextResponse.json({
+          trackUsed: ytDlpResult.trackUsed,
+          isAutoTranslated: false,
+          cues: ytDlpResult.cues,
+        });
+      }
+    } catch (err) {
+      ytDlpError = err instanceof Error ? err.message : String(err);
+      console.warn("yt-dlp Indonesian CC fetch note:", ytDlpError);
+    }
+  } else {
+    // mode === "full": fetch BOTH Mandarin + Indonesian from ONE single yt-dlp extract_info call!
+    try {
+      const bothRes = await fetchViaYtDlp(
+        youtubeId,
+        "youtube-cc-both",
+        clipStart,
+        clipEnd
+      );
+
+      if (bothRes && bothRes.cues.length > 0) {
+        const zhCues = bothRes.cues.filter((c) => {
+          if (c.end <= clipStart) return false;
+          if (clipEnd !== null && c.start >= clipEnd) return false;
+          return true;
+        });
+        const idCues = bothRes.idCues ?? [];
+
+        if (zhCues.length > 0) {
+          const linesPerSection = 4;
+          const sections: Array<{
+            tempId: string;
+            title: string;
+            start_time: number;
+            end_time: number;
+          }> = [];
+          const captions: Array<{
+            tempId: string;
+            sectionTempId: string;
+            start_time: number;
+            end_time: number;
+            hanzi: string;
+            pinyin: string;
+            meaning_id: string;
+            meaning_en: string;
+            tokens: ReturnType<typeof segmentAndAnnotate>["tokens"];
+          }> = [];
+
+          for (let i = 0; i < zhCues.length; i += linesPerSection) {
+            const chunk = zhCues.slice(i, i + linesPerSection);
+            const secIdx = sections.length + 1;
+            const secTempId = `sec-yt-${secIdx}`;
+            const secStart = Math.max(clipStart, chunk[0].start);
+            const secEnd =
+              clipEnd !== null
+                ? Math.min(clipEnd, chunk[chunk.length - 1].end)
+                : chunk[chunk.length - 1].end;
+
+            sections.push({
+              tempId: secTempId,
+              title: `Section ${secIdx}`,
+              start_time: secStart,
+              end_time: secEnd,
+            });
+
+            chunk.forEach((cue, cIdx) => {
+              const annotated = segmentAndAnnotate(cue.text);
+              const idText = findMatchingCueText(idCues, cue.start, cue.end);
+              captions.push({
+                tempId: `cap-yt-${secIdx}-${cIdx}`,
+                sectionTempId: secTempId,
+                start_time: Math.max(clipStart, cue.start),
+                end_time:
+                  clipEnd !== null ? Math.min(clipEnd, cue.end) : cue.end,
+                hanzi: cue.text,
+                pinyin: annotated.pinyin,
+                meaning_id: idText || "",
+                meaning_en: "",
+                tokens: annotated.tokens,
+              });
+            });
+          }
+
+          return NextResponse.json({
+            title: bothRes.title ?? "",
+            trackUsed: bothRes.trackUsed,
+            idTrackUsed: bothRes.idTrackUsed ?? null,
+            sections,
+            captions,
+          });
+        }
+      }
+    } catch (err) {
+      ytDlpError = err instanceof Error ? err.message : String(err);
+      console.warn("yt-dlp full CC fetch note:", ytDlpError);
+    }
+  }
+
   const tracks = await fetchCaptionTracks(youtubeId);
   if (tracks.length === 0) {
     return NextResponse.json(
       {
         error:
+          ytDlpError ||
           "Video YouTube ini tidak memiliki subtitle/CC (atau subtitle-nya hardsub menyatu di video). Silakan upload/paste file .srt secara manual.",
       },
       { status: 404 }
     );
   }
 
-  // Pick Chinese track (prefer Simplified zh-Hans / zh-CN / zh)
+  if (mode === "indonesian") {
+    const idTrack = tracks.find((t) =>
+      t.languageCode.toLowerCase().startsWith("id")
+    );
+
+    let cuesRaw: RawCue[] = [];
+    let trackUsed = "";
+    let isAutoTranslated = false;
+
+    if (idTrack) {
+      cuesRaw = await fetchTrackCues(idTrack.baseUrl);
+      trackUsed = idTrack.languageCode;
+    } else {
+      const baseTrack =
+        tracks.find((t) => /^zh(-Hans|-CN)?$/i.test(t.languageCode)) ||
+        tracks.find((t) => t.languageCode.toLowerCase().startsWith("zh")) ||
+        tracks.find((t) => t.languageCode.toLowerCase().startsWith("en")) ||
+        tracks[0];
+
+      const translatedUrl = baseTrack.baseUrl.includes("tlang=")
+        ? baseTrack.baseUrl.replace(/tlang=[^&]+/, "tlang=id")
+        : `${baseTrack.baseUrl}&tlang=id`;
+
+      cuesRaw = await fetchTrackCues(translatedUrl);
+      trackUsed = `${baseTrack.languageCode}→id`;
+      isAutoTranslated = true;
+    }
+
+    const cues = cuesRaw.filter((c) => {
+      if (c.end <= Math.max(0, clipStart - 1)) return false;
+      if (clipEnd !== null && c.start >= clipEnd + 1) return false;
+      return true;
+    });
+
+    if (cues.length === 0) {
+      const friendlyErr =
+        ytDlpError && ytDlpError.includes("429")
+          ? "YouTube sedang membatasi permintaan sementara (HTTP 429 Too Many Requests). Tunggu beberapa detik lalu coba lagi, atau upload file .SRT manual."
+          : ytDlpError ||
+            "CC Bahasa Indonesia tidak tersedia atau kosong pada rentang video ini. Silakan upload file .SRT secara manual.";
+      return NextResponse.json({ error: friendlyErr }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      trackUsed,
+      isAutoTranslated,
+      availableTracks: tracks.map((t) => t.languageCode),
+      cues,
+    });
+  }
+
+  // Pick Chinese track ONLY (prefer Simplified zh-Hans / zh-CN / zh)
   const zhTrack =
     tracks.find((t) => /^zh(-Hans|-CN)?$/i.test(t.languageCode)) ||
-    tracks.find((t) => t.languageCode.toLowerCase().startsWith("zh")) ||
-    tracks[0];
+    tracks.find((t) => t.languageCode.toLowerCase().startsWith("zh"));
+
+  if (!zhTrack) {
+    return NextResponse.json(
+      {
+        error:
+          ytDlpError ||
+          "Video ini tidak memiliki subtitle (CC) Mandarin di YouTube. Silakan pilih model Whisper atau upload .SRT manual.",
+      },
+      { status: 404 }
+    );
+  }
 
   const enTrack = tracks.find((t) =>
     t.languageCode.toLowerCase().startsWith("en")
@@ -204,10 +505,16 @@ export async function POST(req: NextRequest) {
     t.languageCode.toLowerCase().startsWith("id")
   );
 
+  const idTrackUrl = idTrack
+    ? idTrack.baseUrl
+    : zhTrack.baseUrl.includes("tlang=")
+    ? zhTrack.baseUrl.replace(/tlang=[^&]+/, "tlang=id")
+    : `${zhTrack.baseUrl}&tlang=id`;
+
   const [zhCuesRaw, enCues, idCues] = await Promise.all([
     fetchTrackCues(zhTrack.baseUrl),
     enTrack ? fetchTrackCues(enTrack.baseUrl) : Promise.resolve([]),
-    idTrack ? fetchTrackCues(idTrack.baseUrl) : Promise.resolve([]),
+    fetchTrackCues(idTrackUrl),
   ]);
 
   // Filter cues inside [clipStart, clipEnd]
@@ -287,6 +594,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     trackUsed: zhTrack.languageCode,
+    idTrackUsed: idTrack ? idTrack.languageCode : `${zhTrack.languageCode}→id`,
     availableTracks: tracks.map((t) => t.languageCode),
     sections,
     captions,

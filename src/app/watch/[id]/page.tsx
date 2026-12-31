@@ -47,8 +47,10 @@ export default async function WatchVideoPage({
   }
 
   if (!sessionUser) {
-    const demoVideoId = await getDemoVideoId();
-    if (bundle.video.id !== demoVideoId) {
+    const isAllowedDemo =
+      Boolean(bundle.video.is_demo) ||
+      bundle.video.id === (await getDemoVideoId());
+    if (!isAllowedDemo) {
       return (
         <div className="max-w-lg mx-auto px-4 py-16 text-center space-y-5">
           <div className="w-16 h-16 rounded-3xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto border-2 border-amber-200 dark:border-amber-800">

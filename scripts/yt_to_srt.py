@@ -209,6 +209,13 @@ ZH_LANG_PRIORITY = [
     "zh-hk",
 ]
 
+ID_LANG_PRIORITY = [
+    "id",
+    "id-id",
+    "in",
+    "in-id",
+]
+
 
 def _pick_chinese_sub_lang(tracks: dict[str, Any]) -> str | None:
     if not isinstance(tracks, dict) or not tracks:
@@ -221,6 +228,34 @@ def _pick_chinese_sub_lang(tracks: dict[str, Any]) -> str | None:
     for k_low, orig in lower_map.items():
         if k_low.startswith("zh"):
             return orig
+    return None
+
+
+def _pick_indonesian_sub_lang(tracks: dict[str, Any]) -> str | None:
+    if not isinstance(tracks, dict) or not tracks:
+        return None
+    lower_map = {k.lower(): k for k in tracks.keys()}
+    for pref in ID_LANG_PRIORITY:
+        if pref in lower_map:
+            return lower_map[pref]
+    for k_low, orig in lower_map.items():
+        if (
+            k_low == "ind"
+            or k_low.startswith("id-")
+            or k_low.startswith("id_")
+            or k_low.startswith("id.")
+            or k_low.startswith("in-")
+            or k_low == "indonesian"
+        ):
+            return orig
+    # Fallback: inspect format display names (e.g. "Indonesian")
+    for orig, fmts in tracks.items():
+        if isinstance(fmts, list):
+            for fmt in fmts:
+                if isinstance(fmt, dict):
+                    name = str(fmt.get("name") or "").lower()
+                    if "indonesian" in name or "bahasa indonesia" in name:
+                        return orig
     return None
 
 
@@ -301,85 +336,97 @@ def _parse_vtt_or_srt(path: Path) -> list[dict[str, Any]]:
     return segments
 
 
-def fetch_youtube_captions(
-    url: str,
+def _download_subtitle_from_formats(
+    ydl: Any,
+    formats: list[dict[str, Any]],
+    work_dir: Path,
+    prefix: str,
+) -> Path | None:
+    """
+    Download subtitle directly from yt-dlp's already-extracted format URLs
+    without triggering a redundant second extract_info/download call.
+    """
+    if not isinstance(formats, list) or not formats:
+        return None
+
+    ext_rank = {"json3": 0, "vtt": 1, "srt": 2}
+    candidates = [
+        f
+        for f in formats
+        if isinstance(f, dict)
+        and f.get("url")
+        and str(f.get("ext") or "").lower() in ext_rank
+    ]
+    candidates.sort(key=lambda f: ext_rank.get(str(f.get("ext") or "").lower(), 9))
+
+    last_err: Exception | None = None
+    for fmt in candidates:
+        ext = str(fmt.get("ext") or "vtt").lower()
+        sub_url = str(fmt["url"])
+        for attempt in range(2):
+            try:
+                resp = ydl.urlopen(sub_url)
+                data = resp.read()
+                if data:
+                    out_path = work_dir / f"{prefix}.{ext}"
+                    out_path.write_bytes(data)
+                    return out_path
+            except Exception as exc:
+                last_err = exc
+                if "429" in str(exc) and attempt == 0:
+                    time.sleep(1.5)
+                    continue
+                break
+
+    if last_err is not None:
+        raise last_err
+    return None
+
+
+def _extract_and_parse_track(
+    ydl: Any,
+    manual_subs: dict[str, Any],
+    auto_subs: dict[str, Any],
     work_dir: Path,
     clip_start: float | None,
     clip_end: float | None,
-) -> tuple[list[dict[str, Any]], str, float | None, str]:
-    """
-    Fetches existing Mandarin subtitles (CC) directly from YouTube via yt-dlp
-    without downloading audio or running Whisper.
-    """
-    import yt_dlp
-
-    emit_progress("fetch_cc", 15, "Memeriksa daftar subtitle (CC) di YouTube...")
-
-    base_opts: dict[str, Any] = {
-        "skip_download": True,
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "js_runtimes": {"node": {}},
-        "remote_components": ["ejs:github"],
-    }
-
-    cookies_file = os.environ.get("YT_DLP_COOKIES_FILE", "").strip().strip('"').strip("'")
-    if cookies_file and Path(cookies_file).is_file():
-        base_opts["cookiefile"] = cookies_file
-        log("Using YT_DLP_COOKIES_FILE for YouTube CC fetch.")
-
-    with yt_dlp.YoutubeDL(base_opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-        title = str(info.get("title") or "youtube-video")
-        duration = info.get("duration")
-        manual_subs = info.get("subtitles") or {}
-        auto_subs = info.get("automatic_captions") or {}
+    lang: str,
+) -> tuple[list[dict[str, Any]], str, str]:
+    is_id_mode = lang == "id"
+    picker = _pick_indonesian_sub_lang if is_id_mode else _pick_chinese_sub_lang
 
     is_manual = True
-    chosen_lang = _pick_chinese_sub_lang(manual_subs)
+    chosen_lang = picker(manual_subs)
     if not chosen_lang:
         is_manual = False
-        chosen_lang = _pick_chinese_sub_lang(auto_subs)
+        chosen_lang = picker(auto_subs)
 
     if not chosen_lang:
+        if is_id_mode:
+            avail = ", ".join(sorted(list(manual_subs.keys()))[:12]) or "tidak ada"
+            raise RuntimeError(
+                f"CC Bahasa Indonesia tidak ditemukan di YouTube (track manual tersedia: {avail}). Silakan upload file .SRT secara manual."
+            )
         raise RuntimeError(
             "Video ini tidak memiliki subtitle (CC) Mandarin di YouTube. Silakan pilih model Whisper untuk transkripsi audio."
         )
 
     source_kind = "manual" if is_manual else "auto"
+    formats = (manual_subs if is_manual else auto_subs).get(chosen_lang) or []
+
     emit_progress(
         "fetch_cc",
         50,
         f"Mengunduh CC YouTube ({chosen_lang}, {source_kind})...",
     )
 
-    dl_opts: dict[str, Any] = {
-        **base_opts,
-        "writesubtitles": is_manual,
-        "writeautomaticsub": not is_manual,
-        "subtitleslangs": [chosen_lang],
-        "subtitlesformat": "json3/vtt/srt/best",
-        "outtmpl": str(work_dir / "cc.%(ext)s"),
-    }
-
-    with yt_dlp.YoutubeDL(dl_opts) as ydl:
-        ydl.download([url])
-
-    sub_files = [
-        p
-        for p in work_dir.glob("cc.*")
-        if p.is_file() and p.suffix.lower() in {".json3", ".vtt", ".srt"}
-    ]
-    if not sub_files:
+    sub_file = _download_subtitle_from_formats(
+        ydl, formats, work_dir, f"cc_{lang}"
+    )
+    if not sub_file or not sub_file.is_file():
         raise RuntimeError(
             f"Subtitle CC ({chosen_lang}) terdeteksi, tetapi file gagal diunduh dari YouTube."
         )
-
-    # Prefer json3 > vtt > srt
-    ext_rank = {".json3": 0, ".vtt": 1, ".srt": 2}
-    sub_files.sort(key=lambda p: ext_rank.get(p.suffix.lower(), 9))
-    sub_file = sub_files[0]
 
     emit_progress("fetch_cc", 80, "Memproses & merapikan subtitle CC...")
     if sub_file.suffix.lower() == ".json3":
@@ -387,12 +434,14 @@ def fetch_youtube_captions(
     else:
         raw_segments = _parse_vtt_or_srt(sub_file)
 
-    try:
-        from opencc import OpenCC
+    cc = None
+    if not is_id_mode:
+        try:
+            from opencc import OpenCC
 
-        cc = OpenCC("t2s")
-    except Exception:
-        cc = None
+            cc = OpenCC("t2s")
+        except Exception:
+            cc = None
 
     segments: list[dict[str, Any]] = []
     for seg in raw_segments:
@@ -421,16 +470,118 @@ def fetch_youtube_captions(
 
         segments.append({"start": s, "end": e, "text": text})
 
+    return segments, chosen_lang, source_kind
+
+
+def fetch_youtube_captions(
+    url: str,
+    work_dir: Path,
+    clip_start: float | None,
+    clip_end: float | None,
+    lang: str = "zh",
+) -> tuple[list[dict[str, Any]], str, float | None, str]:
+    """
+    Fetches existing subtitles (CC) directly from YouTube via yt-dlp
+    in a single extract_info call (avoids duplicate requests & 429 rate limits).
+    """
+    import yt_dlp
+
+    lang_label = "Bahasa Indonesia" if lang == "id" else "Mandarin"
+    emit_progress("fetch_cc", 15, f"Memeriksa daftar subtitle (CC) {lang_label} di YouTube...")
+
+    base_opts: dict[str, Any] = {
+        "skip_download": True,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "js_runtimes": {"node": {}},
+        "remote_components": ["ejs:github"],
+    }
+
+    cookies_file = os.environ.get("YT_DLP_COOKIES_FILE", "").strip().strip('"').strip("'")
+    if cookies_file and Path(cookies_file).is_file():
+        base_opts["cookiefile"] = cookies_file
+        log("Using YT_DLP_COOKIES_FILE for YouTube CC fetch.")
+
+    with yt_dlp.YoutubeDL(base_opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+        title = str(info.get("title") or "youtube-video")
+        duration = info.get("duration")
+        manual_subs = info.get("subtitles") or {}
+        auto_subs = info.get("automatic_captions") or {}
+
+        segments, chosen_lang, source_kind = _extract_and_parse_track(
+            ydl, manual_subs, auto_subs, work_dir, clip_start, clip_end, lang
+        )
+
     emit_progress(
         "fetch_cc",
         100,
-        f"CC YouTube ({chosen_lang}, {source_kind}) berhasil diambil! {len(segments)} kalimat Mandarin.",
+        f"CC YouTube ({chosen_lang}, {source_kind}) berhasil diambil! {len(segments)} kalimat.",
     )
     return (
         segments,
         title,
         float(duration) if duration is not None else None,
         f"youtube-cc:{chosen_lang}:{source_kind}",
+    )
+
+
+def fetch_youtube_captions_both(
+    url: str,
+    work_dir: Path,
+    clip_start: float | None,
+    clip_end: float | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str, float | None, str, str | None]:
+    """
+    Fetches BOTH Mandarin and Indonesian subtitles from ONE single extract_info call.
+    """
+    import yt_dlp
+
+    emit_progress("fetch_cc", 15, "Memeriksa daftar CC Mandarin & Indonesia di YouTube...")
+
+    base_opts: dict[str, Any] = {
+        "skip_download": True,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "js_runtimes": {"node": {}},
+        "remote_components": ["ejs:github"],
+    }
+
+    cookies_file = os.environ.get("YT_DLP_COOKIES_FILE", "").strip().strip('"').strip("'")
+    if cookies_file and Path(cookies_file).is_file():
+        base_opts["cookiefile"] = cookies_file
+
+    with yt_dlp.YoutubeDL(base_opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+        title = str(info.get("title") or "youtube-video")
+        duration = info.get("duration")
+        manual_subs = info.get("subtitles") or {}
+        auto_subs = info.get("automatic_captions") or {}
+
+        zh_segments, zh_lang, zh_kind = _extract_and_parse_track(
+            ydl, manual_subs, auto_subs, work_dir, clip_start, clip_end, "zh"
+        )
+
+        id_segments: list[dict[str, Any]] = []
+        id_track_label: str | None = None
+        try:
+            time.sleep(0.4)
+            id_segments, id_lang, id_kind = _extract_and_parse_track(
+                ydl, manual_subs, auto_subs, work_dir, clip_start, clip_end, "id"
+            )
+            id_track_label = f"youtube-cc:{id_lang}:{id_kind}"
+        except Exception as exc:
+            log(f"Indonesian CC optional fetch note: {exc}")
+
+    return (
+        zh_segments,
+        id_segments,
+        title,
+        float(duration) if duration is not None else None,
+        f"youtube-cc:{zh_lang}:{zh_kind}",
+        id_track_label,
     )
 
 
@@ -801,8 +952,8 @@ def main() -> int:
     parser.add_argument(
         "--source",
         default="whisper",
-        choices=["whisper", "youtube-cc"],
-        help="Subtitle source: whisper (local STT) or youtube-cc (existing YouTube captions)",
+        choices=["whisper", "youtube-cc", "youtube-cc-id", "youtube-cc-both"],
+        help="Subtitle source: whisper (local STT), youtube-cc (Mandarin CC), youtube-cc-id (Indonesian CC), or youtube-cc-both (Mandarin + Indonesian CC)",
     )
     parser.add_argument(
         "--model",
@@ -825,16 +976,35 @@ def main() -> int:
     t0 = time.time()
     url = normalize_youtube_url(args.url)
 
+    id_segments_both: list[dict[str, Any]] | None = None
+    id_device_both: str | None = None
+
     with tempfile.TemporaryDirectory(prefix="daily_mandarin_srt_") as tmp:
         work_dir = Path(tmp)
-        if args.source == "youtube-cc":
-            segments, title, duration, device = fetch_youtube_captions(
+        if args.source == "youtube-cc-both":
+            (
+                segments,
+                id_segments_both,
+                title,
+                duration,
+                device,
+                id_device_both,
+            ) = fetch_youtube_captions_both(
                 url,
                 work_dir,
                 args.clip_start,
                 args.clip_end,
             )
-            used_model = "youtube-cc"
+            used_model = "youtube-cc-both"
+        elif args.source in ("youtube-cc", "youtube-cc-id"):
+            segments, title, duration, device = fetch_youtube_captions(
+                url,
+                work_dir,
+                args.clip_start,
+                args.clip_end,
+                lang="id" if args.source == "youtube-cc-id" else "zh",
+            )
+            used_model = args.source
         else:
             ffmpeg_path = get_ffmpeg_path()
             audio_path, title, duration = download_audio(url, work_dir, ffmpeg_path)
@@ -872,9 +1042,11 @@ def main() -> int:
         "duration": duration,
         "model": used_model,
         "device": device,
+        "idDevice": id_device_both,
         "elapsedSeconds": elapsed,
         "segmentCount": len(segments),
         "segments": segments,
+        "idSegments": id_segments_both,
         "srt": srt_content,
         "srtId": srt_id_content,
     }

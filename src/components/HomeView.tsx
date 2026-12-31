@@ -1,14 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import {
-  Database,
-  PlusCircle,
-  BookOpen,
-  Layers,
-  ChevronRight,
-} from "lucide-react";
+import { Database } from "lucide-react";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { VideoCatalog } from "@/components/VideoCatalog";
 import { RequestVideoModal } from "@/components/RequestVideoModal";
@@ -17,6 +10,7 @@ import type { MandarinVideo } from "@/types/mandarin";
 interface HomeViewProps {
   configured: boolean;
   videos: MandarinVideo[];
+  defaultCategory?: string | null;
   defaultSeries?: string | null;
   loadError: string | null;
 }
@@ -24,6 +18,7 @@ interface HomeViewProps {
 export function HomeView({
   configured,
   videos,
+  defaultCategory = null,
   defaultSeries = null,
   loadError,
 }: HomeViewProps) {
@@ -61,41 +56,6 @@ export function HomeView({
           <p className="text-sm sm:text-base text-stone-600 dark:text-stone-300 leading-relaxed max-w-2xl">
             {t.heroSubtitle}
           </p>
-
-          <div className="pt-1 flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setRequestOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5A5F] hover:bg-rose-500 text-white text-sm font-bold shadow-sm transition-all cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4" />
-              Request Video / Drama
-            </button>
-
-            <Link
-              href="/hsk"
-              className="group inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] hover:bg-stone-200/80 dark:hover:bg-[#30364D] border border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/50 text-stone-800 dark:text-stone-200 text-sm font-bold transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-[#FF5A5F]" />
-              {isEn
-                ? hskVersion === "3.0"
-                  ? "HSK 1–9 Vocabulary"
-                  : "HSK 1–6 Vocabulary"
-                : hskVersion === "3.0"
-                  ? "Kosakata HSK 1–9"
-                  : "Kosakata HSK 1–6"}
-              <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FF5A5F] group-hover:translate-x-0.5 transition-all" />
-            </Link>
-
-            <Link
-              href="/flashcards"
-              className="group inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 dark:bg-[#1D2130] hover:bg-stone-200/80 dark:hover:bg-[#30364D] border border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F]/50 text-stone-800 dark:text-stone-200 text-sm font-bold transition-colors"
-            >
-              <Layers className="w-4 h-4 text-[#FF5A5F]" />
-              {isEn ? "Flashcards" : "Flashcard"}
-              <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FF5A5F] group-hover:translate-x-0.5 transition-all" />
-            </Link>
-          </div>
         </div>
       </section>
 
@@ -120,6 +80,7 @@ export function HomeView({
       ) : (
         <VideoCatalog
           videos={videos}
+          defaultCategory={defaultCategory}
           defaultSeries={defaultSeries}
           onOpenRequest={() => setRequestOpen(true)}
         />

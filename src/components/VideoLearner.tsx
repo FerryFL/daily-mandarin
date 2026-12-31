@@ -83,6 +83,46 @@ export function VideoLearner({
   const [showPinyin, setShowPinyin] = useState(true);
   const [showTranslation, setShowTranslation] = useState(true);
   const [autoPauseSection, setAutoPauseSection] = useState(true);
+  const [sectionGrouping, setSectionGrouping] = useState<
+    "default" | 10 | 20 | "all"
+  >("default");
+
+  const effectiveSections = useMemo<MandarinSection[]>(() => {
+    if (sectionGrouping === "default") return sections;
+    if (captions.length === 0) return sections;
+
+    if (sectionGrouping === "all") {
+      const start = Math.max(clipStart, captions[0].start_time);
+      const lastCapEnd = captions[captions.length - 1].end_time;
+      const end = clipEnd !== null ? Math.min(clipEnd, lastCapEnd) : lastCapEnd;
+      return [
+        {
+          id: "sec-all",
+          video_id: video.id,
+          section_order: 1,
+          title: isEn ? "Full Video" : "Semua",
+          start_time: start,
+          end_time: Math.max(start + 0.5, end),
+        },
+      ];
+    }
+
+    const size = sectionGrouping;
+    const grouped: MandarinSection[] = [];
+    for (let i = 0; i < captions.length; i += size) {
+      const chunk = captions.slice(i, i + size);
+      const order = grouped.length + 1;
+      grouped.push({
+        id: `sec-group-${size}-${order}`,
+        video_id: video.id,
+        section_order: order,
+        title: `Section ${order}`,
+        start_time: chunk[0].start_time,
+        end_time: chunk[chunk.length - 1].end_time,
+      });
+    }
+    return grouped;
+  }, [sectionGrouping, sections, captions, clipStart, clipEnd, video.id, isEn]);
 
   // Active section & auto-pause review state
   const [selectedSectionIdx, setSelectedSectionIdx] = useState(() => {
@@ -94,6 +134,31 @@ export function VideoLearner({
     }
     return 0;
   });
+
+  const handleChangeSectionGrouping = (
+    nextGrouping: "default" | 10 | 20 | "all"
+  ) => {
+    if (nextGrouping === sectionGrouping) return;
+    setSectionGrouping(nextGrouping);
+    setSectionCompletedIdx(null);
+    lastAutoPausedSectionRef.current = null;
+
+    if (nextGrouping === "all") {
+      setSelectedSectionIdx(0);
+      return;
+    }
+    if (nextGrouping === "default") {
+      const idx = sections.findIndex(
+        (s) => currentTime >= s.start_time && currentTime < s.end_time
+      );
+      setSelectedSectionIdx(idx >= 0 ? idx : 0);
+      return;
+    }
+    const capIdx = captions.findIndex(
+      (c) => currentTime >= c.start_time && currentTime < c.end_time
+    );
+    setSelectedSectionIdx(capIdx >= 0 ? Math.floor(capIdx / nextGrouping) : 0);
+  };
   const [sectionCompletedIdx, setSectionCompletedIdx] = useState<number | null>(
     null
   );
@@ -168,9 +233,13 @@ export function VideoLearner({
     };
   }, [captions, hskVersion, video.hsk_level, video.hsk_level_max]);
 
-  const activeSection = sections[selectedSectionIdx] ?? null;
+  const activeSection = effectiveSections[selectedSectionIdx] ?? effectiveSections[0] ?? null;
   const sectionCaptions = useMemo(() => {
-    if (!activeSection) return captions;
+    if (!activeSection || sectionGrouping === "all") return captions;
+    if (typeof sectionGrouping === "number") {
+      const start = selectedSectionIdx * sectionGrouping;
+      return captions.slice(start, start + sectionGrouping);
+    }
     const byId = captions.filter((c) => c.section_id === activeSection.id);
     if (byId.length > 0) return byId;
     return captions.filter(
@@ -178,7 +247,7 @@ export function VideoLearner({
         c.start_time >= activeSection.start_time - 0.1 &&
         c.start_time < activeSection.end_time
     );
-  }, [activeSection, captions]);
+  }, [activeSection, captions, sectionGrouping, selectedSectionIdx]);
 
   const activeCaption = useMemo(() => {
     const exact = captions.find(
@@ -364,9 +433,14 @@ export function VideoLearner({
 
       setCurrentTime(time);
 
-      if (sections.length === 0) return;
+      if (effectiveSections.length === 0) return;
 
-      if (autoPauseSection && activeSection && isPlayingRef.current) {
+      if (
+        autoPauseSection &&
+        sectionGrouping !== "all" &&
+        activeSection &&
+        isPlayingRef.current
+      ) {
         if (
           time >= activeSection.end_time - 0.1 &&
           time <= activeSection.end_time + 1.5 &&
@@ -381,7 +455,7 @@ export function VideoLearner({
         }
       }
 
-      const matchingIdx = sections.findIndex(
+      const matchingIdx = effectiveSections.findIndex(
         (s) => time >= s.start_time && time < s.end_time
       );
       if (
@@ -394,8 +468,9 @@ export function VideoLearner({
       }
     },
     [
-      sections,
+      effectiveSections,
       autoPauseSection,
+      sectionGrouping,
       activeSection,
       selectedSectionIdx,
       sectionCompletedIdx,
@@ -406,14 +481,14 @@ export function VideoLearner({
 
   const handleSelectSection = useCallback(
     (idx: number, autoPlay = true) => {
-      const sec = sections[idx];
+      const sec = effectiveSections[idx];
       if (!sec) return;
       setSelectedSectionIdx(idx);
       setSectionCompletedIdx(null);
       lastAutoPausedSectionRef.current = null;
       playerRef.current?.seekTo(sec.start_time, autoPlay);
     },
-    [sections]
+    [effectiveSections]
   );
 
   const handleReplaySection = useCallback(() => {
@@ -435,7 +510,7 @@ export function VideoLearner({
         (autoPauseSection && currentTime >= activeSection.end_time - 0.25));
 
     if (isAtSectionEnd) {
-      if (selectedSectionIdx + 1 < sections.length) {
+      if (selectedSectionIdx + 1 < effectiveSections.length) {
         handleSelectSection(selectedSectionIdx + 1, true);
       } else {
         handleReplaySection();
@@ -457,7 +532,7 @@ export function VideoLearner({
     autoPauseSection,
     currentTime,
     selectedSectionIdx,
-    sections.length,
+    effectiveSections.length,
     clipEnd,
     clipStart,
     handleSelectSection,
@@ -500,7 +575,7 @@ export function VideoLearner({
         return;
       }
     }
-    if (selectedSectionIdx + 1 < sections.length) {
+    if (selectedSectionIdx + 1 < effectiveSections.length) {
       handleSelectSection(selectedSectionIdx + 1, true);
     }
   };
@@ -798,7 +873,7 @@ export function VideoLearner({
           {/* Custom Video Player (sticky on mobile so video stays visible while scrolling captions) */}
           <div
             ref={stickyVideoRef}
-            className="sticky top-[66px] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-2 pb-2 bg-[#F8F7F5]/95 dark:bg-[#1E2230]/95 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none"
+            className="sticky top-[72px] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-2 pb-2 bg-[#F8F7F5]/95 dark:bg-[#1E2230]/95 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none"
           >
             <div className="rounded-3xl overflow-hidden border-4 border-white dark:border-[#3A415A] shadow-xl bg-stone-950">
               <HybridVideoPlayer
@@ -818,43 +893,76 @@ export function VideoLearner({
             </div>
           </div>
 
-          {/* Horizontal Scrollable Section Picker */}
-          {sections.length > 0 && (
+          {/* Horizontal Scrollable Section Picker + Grouping Mode (4 / 10 / 20 / Semua) */}
+          {effectiveSections.length > 0 && (
             <div className="bg-white dark:bg-[#262B3D] rounded-2xl border-2 border-stone-200 dark:border-[#343B54] px-3.5 py-2.5 space-y-2 shadow-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                  {t.chooseSection} ({sections.length})
+                  {t.chooseSection} ({effectiveSections.length})
                 </span>
-                <span className="text-[10px] font-semibold text-stone-400">
-                  Geser →
-                </span>
-              </div>
-              <HorizontalScrollStrip scrollClassName="flex flex-nowrap items-center gap-2 pb-1">
-                {sections.map((sec, idx) => {
-                  const isActive = idx === selectedSectionIdx;
-                  return (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => handleSelectSection(idx, true)}
-                      className={`shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-2xl text-xs font-extrabold transition-all cursor-pointer border-b-3 active:border-b-0 active:translate-y-0.5 ${
-                        isActive
-                          ? "bg-[#FF5A5F] text-white border-rose-700 shadow-xs"
-                          : "bg-[#F8F7F5] dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#3A415A] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F]/60"
-                      }`}
-                    >
-                      <span>{sec.title}</span>
-                      <span
-                        className={`ml-1.5 text-[10px] font-bold ${
-                          isActive ? "text-rose-100" : "text-stone-400"
+
+                <div className="flex flex-wrap items-center gap-1 bg-stone-100 dark:bg-[#1D2130] p-1 rounded-2xl border border-stone-200/80 dark:border-[#343B54]">
+                  {(
+                    [
+                      { key: "default", label: isEn ? "4 lines" : "4 baris" },
+                      { key: 10, label: isEn ? "10 lines" : "10 baris" },
+                      { key: 20, label: isEn ? "20 lines" : "20 baris" },
+                      { key: "all", label: isEn ? "All" : "Semua" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = sectionGrouping === opt.key;
+                    return (
+                      <button
+                        key={String(opt.key)}
+                        type="button"
+                        onClick={() => handleChangeSectionGrouping(opt.key)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? "bg-[#FF5A5F] text-white shadow-xs"
+                            : "text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white"
                         }`}
                       >
-                        {formatTime(sec.start_time)}–{formatTime(sec.end_time)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </HorizontalScrollStrip>
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {sectionGrouping !== "all" ? (
+                <HorizontalScrollStrip scrollClassName="flex flex-nowrap items-center gap-2 pb-1">
+                  {effectiveSections.map((sec, idx) => {
+                    const isActive = idx === selectedSectionIdx;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => handleSelectSection(idx, true)}
+                        className={`shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-2xl text-xs font-extrabold transition-all cursor-pointer border-b-3 active:border-b-0 active:translate-y-0.5 ${
+                          isActive
+                            ? "bg-[#FF5A5F] text-white border-rose-700 shadow-xs"
+                            : "bg-[#F8F7F5] dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#3A415A] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F]/60"
+                        }`}
+                      >
+                        <span>{sec.title}</span>
+                        <span
+                          className={`ml-1.5 text-[10px] font-bold ${
+                            isActive ? "text-rose-100" : "text-stone-400"
+                          }`}
+                        >
+                          {formatTime(sec.start_time)}–{formatTime(sec.end_time)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </HorizontalScrollStrip>
+              ) : (
+                <p className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+                  {isEn
+                    ? `Watching full video (${captions.length} lines) continuously without section pauses.`
+                    : `Mode nonton penuh (${captions.length} kalimat) — jalan terus tanpa jeda antar section.`}
+                </p>
+              )}
             </div>
           )}
 

@@ -212,13 +212,46 @@ export function AdminVideoEditor({
   const [showCaptionEditor, setShowCaptionEditor] = useState(false);
   const [hanziFileName, setHanziFileName] = useState<string | null>(null);
   const [idFileName, setIdFileName] = useState<string | null>(null);
+  const [pendingIdCues, setPendingIdCues] = useState<
+    Array<{ start_time: number; end_time: number; text: string }>
+  >([]);
+  const [showPendingIdPreview, setShowPendingIdPreview] = useState(false);
+
+  useEffect(() => {
+    if (pendingIdCues.length === 0 || captions.length === 0) return;
+    setCaptions((prev) =>
+      prev.map((cap) => {
+        if (cap.meaning_id.trim()) return cap;
+        const mid = (cap.start_time + cap.end_time) / 2;
+        const matches = pendingIdCues.filter(
+          (t) =>
+            (t.start_time <= mid && t.end_time >= mid) ||
+            (t.start_time >= cap.start_time - 0.5 &&
+              t.start_time <= cap.end_time - 0.3)
+        );
+        const mergedText = matches.map((m) => m.text).join(" ").trim();
+        if (!mergedText) return cap;
+        return { ...cap, meaning_id: mergedText, meaning_en: "" };
+      })
+    );
+    setPendingIdCues([]);
+  }, [captions.length, pendingIdCues]);
   const [sectionFilter, setSectionFilter] = useState<string>("all");
   const [expandedCaptionId, setExpandedCaptionId] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [fetchingYtCaptions, setFetchingYtCaptions] = useState(false);
+  const [fetchingYtIdCaptions, setFetchingYtIdCaptions] = useState(false);
+  const [ytIdProgress, setYtIdProgress] = useState<{
+    percent: number;
+    message: string;
+  } | null>(null);
+  const [ytBothProgress, setYtBothProgress] = useState<{
+    percent: number;
+    message: string;
+  } | null>(null);
   const [whisperModel, setWhisperModel] = useState<
     "youtube-cc" | "base" | "small" | "medium" | "large-v3-turbo"
-  >("large-v3-turbo");
+  >("youtube-cc");
   const [translationMode, setTranslationMode] = useState<
     "gemini" | "google" | "none"
   >("none");
@@ -415,6 +448,16 @@ export function AdminVideoEditor({
       }
 
       setIdFileName(file.name);
+      if (captions.length === 0) {
+        setPendingIdCues(parsedTrans);
+        setStatusMsg({
+          type: "success",
+          text: `SRT Indonesia "${file.name}" tersimpan (${parsedTrans.length} baris) — otomatis dipasangkan saat subtitle Mandarin masuk.`,
+        });
+        return;
+      }
+
+      setPendingIdCues([]);
       setCaptions((prev) =>
         prev.map((cap) => {
           const mid = (cap.start_time + cap.end_time) / 2;
@@ -489,7 +532,23 @@ export function AdminVideoEditor({
       return;
     }
     setFetchingYtCaptions(true);
+    setYtBothProgress({
+      percent: 15,
+      message: "Memeriksa daftar CC Mandarin & Indonesia di YouTube...",
+    });
     setStatusMsg(null);
+    const t1 = window.setTimeout(() => {
+      setYtBothProgress({
+        percent: 50,
+        message: "Mengunduh CC Mandarin & Bahasa Indonesia...",
+      });
+    }, 1800);
+    const t2 = window.setTimeout(() => {
+      setYtBothProgress({
+        percent: 82,
+        message: "Memproses Pinyin, token kata, & mencocokkan terjemahan...",
+      });
+    }, 4500);
     try {
       const res = await fetch("/api/admin/youtube-captions", {
         method: "POST",
@@ -506,19 +565,40 @@ export function AdminVideoEditor({
           type: "error",
           text: json?.error || "Gagal mengambil subtitle dari YouTube.",
         });
-        setFetchingYtCaptions(false);
         return;
       }
 
-      setSections(json.sections ?? []);
-      setCaptions(json.captions ?? []);
+      setYtBothProgress({
+        percent: 100,
+        message: "Selesai!",
+      });
+      const nextSections = Array.isArray(json.sections) ? json.sections : [];
+      const nextCaptions: EditableCaption[] = Array.isArray(json.captions)
+        ? json.captions
+        : [];
+      setSections(nextSections);
+      setCaptions(nextCaptions);
+      setPendingIdCues([]);
       setSectionFilter("all");
-      if (Array.isArray(json.captions) && json.captions.length > 0) {
-        applySuggestedHsk(json.captions);
+      setHanziFileName(`CC YouTube (${json.trackUsed || "zh"})`);
+      const idFilled = nextCaptions.filter(
+        (c) => c.meaning_id.trim().length > 0
+      ).length;
+      if (idFilled > 0) {
+        setIdFileName(`CC YouTube (${json.idTrackUsed || "id"})`);
+      }
+      if (nextCaptions.length > 0) {
+        applySuggestedHsk(nextCaptions);
+      }
+      if (!title.trim() && json.title) {
+        handleTitleChange(String(json.title));
       }
       setStatusMsg({
         type: "success",
-        text: `Berhasil ambil ${json.captions?.length ?? 0} kalimat (track: ${json.trackUsed}) dan dibagi otomatis jadi ${json.sections?.length ?? 0} section!`,
+        text:
+          idFilled > 0
+            ? `Berhasil ambil CC Mandarin (${json.trackUsed}) + Indonesia (${json.idTrackUsed || "id"}) — ${nextCaptions.length} kalimat (${idFilled} terjemahan terisi)!`
+            : `Berhasil ambil CC Mandarin (${json.trackUsed}) — ${nextCaptions.length} kalimat (CC Indonesia tidak tersedia di video ini).`,
       });
     } catch (err) {
       setStatusMsg({
@@ -529,7 +609,126 @@ export function AdminVideoEditor({
             : "Gagal mengambil subtitle dari YouTube.",
       });
     } finally {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       setFetchingYtCaptions(false);
+      setYtBothProgress(null);
+    }
+  };
+
+  const handleFetchYouTubeIndonesianCaptions = async () => {
+    if (!youtubeIdPreview) {
+      setStatusMsg({
+        type: "error",
+        text: "Masukkan link YouTube yang valid terlebih dahulu.",
+      });
+      return;
+    }
+
+    setFetchingYtIdCaptions(true);
+    setYtIdProgress({
+      percent: 15,
+      message: "Memeriksa daftar CC Bahasa Indonesia di YouTube...",
+    });
+    setStatusMsg(null);
+    const t1 = window.setTimeout(() => {
+      setYtIdProgress({
+        percent: 55,
+        message: "Mengunduh CC Bahasa Indonesia...",
+      });
+    }, 1500);
+    const t2 = window.setTimeout(() => {
+      setYtIdProgress({
+        percent: 85,
+        message: "Memproses & merapikan subtitle Indonesia...",
+      });
+    }, 3500);
+    try {
+      const res = await fetch("/api/admin/youtube-captions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          youtubeId: youtubeIdPreview,
+          clipStart,
+          clipEnd,
+          mode: "indonesian",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStatusMsg({
+          type: "error",
+          text: json?.error || "Gagal mengambil CC Bahasa Indonesia dari YouTube.",
+        });
+        return;
+      }
+
+      const cues: Array<{ start: number; end: number; text: string }> =
+        Array.isArray(json.cues) ? json.cues : [];
+
+      if (cues.length === 0) {
+        setStatusMsg({
+          type: "error",
+          text: "CC Bahasa Indonesia kosong pada video ini.",
+        });
+        return;
+      }
+
+      setYtIdProgress({
+        percent: 100,
+        message: "Selesai!",
+      });
+      const trackLabel = `CC YouTube (${json.trackUsed || "id"})`;
+      setIdFileName(trackLabel);
+
+      if (captions.length === 0) {
+        setPendingIdCues(
+          cues.map((c) => ({
+            start_time: c.start,
+            end_time: c.end,
+            text: c.text,
+          }))
+        );
+        setStatusMsg({
+          type: "success",
+          text: `CC Indonesia (${json.trackUsed || "id"}) berhasil diambil (${cues.length} baris) — otomatis dipasangkan saat subtitle Mandarin masuk.`,
+        });
+        return;
+      }
+
+      let matchedCount = 0;
+      const nextCaptions = captions.map((cap) => {
+        const mid = (cap.start_time + cap.end_time) / 2;
+        const matches = cues.filter(
+          (t) =>
+            (t.start <= mid && t.end >= mid) ||
+            (t.start >= cap.start_time - 0.5 && t.start <= cap.end_time - 0.3)
+        );
+        const mergedText = matches.map((m) => m.text).join(" ").trim();
+        if (!mergedText) return cap;
+        matchedCount++;
+        return { ...cap, meaning_id: mergedText, meaning_en: "" };
+      });
+
+      setCaptions(nextCaptions);
+      setPendingIdCues([]);
+      setStatusMsg({
+        type: "success",
+        text: `Berhasil ambil CC Indonesia (${json.trackUsed || "id"}) — ${matchedCount} dari ${captions.length} kalimat cocok!`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal mengambil CC Bahasa Indonesia dari YouTube.",
+      });
+    } finally {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      setFetchingYtIdCaptions(false);
+      setYtIdProgress(null);
     }
   };
 
@@ -673,10 +872,31 @@ export function AdminVideoEditor({
   };
 
   const handleDownloadIdSrt = () => {
-    const valid = captions.filter(
-      (c) => c.meaning_id && c.meaning_id.trim().length > 0 && c.meaning_id.trim() !== "-"
-    );
-    if (valid.length === 0) {
+    const validFromCaptions = captions
+      .filter(
+        (c) =>
+          c.meaning_id &&
+          c.meaning_id.trim().length > 0 &&
+          c.meaning_id.trim() !== "-"
+      )
+      .map((c) => ({
+        start_time: c.start_time,
+        end_time: c.end_time,
+        text: c.meaning_id.trim(),
+      }));
+
+    const rows =
+      validFromCaptions.length > 0
+        ? validFromCaptions
+        : pendingIdCues
+            .filter((c) => c.text && c.text.trim().length > 0)
+            .map((c) => ({
+              start_time: c.start_time,
+              end_time: c.end_time,
+              text: c.text.trim(),
+            }));
+
+    if (rows.length === 0) {
       setStatusMsg({
         type: "error",
         text: "Belum ada terjemahan Bahasa Indonesia untuk di-download.",
@@ -684,12 +904,12 @@ export function AdminVideoEditor({
       return;
     }
     const content =
-      valid
+      rows
         .map(
           (c, idx) =>
             `${idx + 1}\n${formatSrtTime(c.start_time)} --> ${formatSrtTime(
               c.end_time
-            )}\n${c.meaning_id.trim()}`
+            )}\n${c.text}`
         )
         .join("\n\n") + "\n";
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
@@ -1446,95 +1666,44 @@ export function AdminVideoEditor({
           </div>
         </div>
 
-        {/* Source Type Selector */}
+        {/* Source: YouTube Link */}
         <div className="space-y-3 pt-3 border-t-2 border-amber-100 dark:border-[#343B54]">
-          <label className="text-xs font-bold text-stone-700 dark:text-stone-300 block">
-            Sumber
+          <label className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-300">
+            <Youtube className="w-4 h-4 text-[#FF5A5F]" />
+            Sumber YouTube
           </label>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSourceType("youtube")}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-extrabold border-2 cursor-pointer transition-all ${
-                sourceType === "youtube"
-                  ? "bg-[#FF5A5F] border-rose-700 text-white shadow-xs"
-                  : "bg-[#FFFBF2] dark:bg-[#1D2130] border-amber-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300"
-              }`}
-            >
-              <Youtube className="w-4 h-4" />
-              YouTube
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceType("upload")}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-extrabold border-2 cursor-pointer transition-all ${
-                sourceType === "upload"
-                  ? "bg-[#FF5A5F] border-rose-700 text-white shadow-xs"
-                  : "bg-[#FFFBF2] dark:bg-[#1D2130] border-amber-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300"
-              }`}
-            >
-              <Upload className="w-4 h-4" />
-              Upload MP4
-            </button>
-          </div>
 
-          {sourceType === "youtube" ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-              <div className="md:col-span-2 space-y-1.5">
-                <input
-                  type="text"
-                  required
-                  value={videoUrl}
-                  onChange={(e) => setVideoUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  className={inputClass}
-                />
-                <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                  ID terdeteksi:{" "}
-                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                    {youtubeIdPreview ?? "(belum valid)"}
-                  </span>
-                </p>
-              </div>
-              {youtubeIdPreview && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={`https://img.youtube.com/vi/${youtubeIdPreview}/hqdefault.jpg`}
-                  alt="YouTube thumbnail preview"
-                  className="w-full aspect-video object-cover rounded-2xl border-2 border-amber-200 dark:border-[#343B54]"
-                />
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-400 text-stone-950 border-b-4 border-amber-600 text-xs font-extrabold hover:bg-amber-300 cursor-pointer">
-                  <FileUp className="w-4 h-4" />
-                  {uploadingFile ? "Mengupload..." : "Pilih File MP4"}
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm"
-                    onChange={handleMp4Upload}
-                    disabled={uploadingFile}
-                    className="hidden"
-                  />
-                </label>
-                <span className="text-xs text-stone-400">
-                  atau tempel URL MP4 langsung di bawah:
-                </span>
-              </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            <div className="md:col-span-2 space-y-1.5">
               <input
                 type="text"
                 required
                 value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="https://.../mandarin-videos/clip.mp4"
+                onChange={(e) => {
+                  setSourceType("youtube");
+                  setVideoUrl(e.target.value);
+                }}
+                placeholder="https://www.youtube.com/watch?v=..."
                 className={inputClass}
               />
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                ID terdeteksi:{" "}
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                  {youtubeIdPreview ?? "(belum valid)"}
+                </span>
+              </p>
             </div>
-          )}
+            {youtubeIdPreview && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`https://img.youtube.com/vi/${youtubeIdPreview}/hqdefault.jpg`}
+                alt="YouTube thumbnail preview"
+                className="w-full aspect-video object-cover rounded-2xl border-2 border-amber-200 dark:border-[#343B54]"
+              />
+            )}
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 items-end">
             <div className="space-y-1">
               <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
                 Thumbnail (opsional)
@@ -1547,30 +1716,49 @@ export function AdminVideoEditor({
                 className={`${inputClass} text-xs`}
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-stone-700 dark:text-stone-300">
-                Durasi (detik)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={durationSeconds}
-                onChange={(e) => setDurationSeconds(e.target.value)}
-                placeholder="45"
-                className={`${inputClass} text-xs`}
-              />
-            </div>
-            <div className="flex items-end pb-2.5">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isPublished}
-                  onChange={(e) => setIsPublished(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#FF5A5F]"
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPublished}
+              onClick={() => setIsPublished((v) => !v)}
+              className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border-2 transition-all text-left cursor-pointer ${
+                isPublished
+                  ? "bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-400/80 dark:border-emerald-700/70"
+                  : "bg-[#FFFBF2] dark:bg-[#1D2130] border-amber-200/70 dark:border-[#343B54] hover:border-stone-300 dark:hover:border-[#454E6E]"
+              }`}
+            >
+              <div className="min-w-0">
+                <p
+                  className={`text-xs font-extrabold leading-tight ${
+                    isPublished
+                      ? "text-emerald-800 dark:text-emerald-300"
+                      : "text-stone-700 dark:text-stone-200"
+                  }`}
+                >
+                  {isPublished ? "Dipublikasikan" : "Draft (Tersembunyi)"}
+                </p>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
+                  {isPublished
+                    ? "Tampil langsung di beranda"
+                    : "Hanya terlihat di panel admin"}
+                </p>
+              </div>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  isPublished
+                    ? "bg-emerald-500"
+                    : "bg-stone-300 dark:bg-[#343B54]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                    isPublished ? "translate-x-6" : "translate-x-1"
+                  }`}
                 />
-                Publikasikan
-              </label>
-            </div>
+              </span>
+            </button>
           </div>
         </div>
       </section>
@@ -1642,81 +1830,111 @@ export function AdminVideoEditor({
           </button>
         </div>
 
-        {/* Compact Auto-Generate Bar (YouTube only) */}
-        {sourceType === "youtube" && (
-          <div className="p-3.5 sm:p-4 rounded-2xl border-2 border-amber-200/80 dark:border-[#3A415A] bg-amber-50/40 dark:bg-[#1D2130] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="w-6 h-6 shrink-0 rounded-lg bg-amber-400 text-stone-950 flex items-center justify-center">
-                  <Mic className="w-3.5 h-3.5" />
+        {/* Main Box: 1-Click Fetch YouTube CC (Mandarin + Indonesia) */}
+        <div className="p-4 sm:p-5 rounded-2xl border-2 border-amber-200/80 dark:border-[#3A415A] bg-gradient-to-r from-amber-50/60 via-white to-rose-50/40 dark:from-[#1D2130] dark:via-[#222738] dark:to-[#282233] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <span className="w-10 h-10 shrink-0 rounded-2xl bg-amber-400 text-stone-950 border-b-4 border-amber-600 flex items-center justify-center shadow-xs">
+                <Youtube className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
+                    Ambil CC YouTube (Mandarin + Indonesia)
+                  </h3>
+                  {(clipStart > 0 || clipEnd !== null) && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-mono">
+                      Crop {Math.floor(clipStart)}s–
+                      {clipEnd !== null ? `${Math.floor(clipEnd)}s` : "akhir"}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                  Ambil subtitle Mandarin (Hanzi) sekaligus terjemahan Bahasa Indonesia dalam 1 klik.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={!youtubeIdPreview || fetchingYtCaptions || generatingWhisperSrt}
+              onClick={handleFetchYouTubeCaptions}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-400 text-stone-950 border-b-4 border-amber-600 text-xs font-extrabold hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shadow-xs"
+            >
+              {fetchingYtCaptions ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Mengambil CC...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  Ambil CC (ZH + ID)
+                </>
+              )}
+            </button>
+          </div>
+
+          {fetchingYtCaptions && (
+            <div className="p-2.5 rounded-xl bg-white/90 dark:bg-[#262B3D] border border-amber-200 dark:border-[#3A415A] space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
+                  {ytBothProgress?.message ?? "Mengambil CC Mandarin & Indonesia..."}
                 </span>
-                <span className="text-xs font-extrabold text-stone-900 dark:text-stone-100">
-                  Auto-Generate dari YouTube
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200/80 dark:bg-[#262B3D] text-stone-600 dark:text-stone-300">
-                  {whisperModel === "youtube-cc"
-                    ? "YouTube CC (Instan)"
-                    : whisperModel}{" "}
-                  ·{" "}
-                  {translationMode === "gemini"
-                    ? "Gemini AI"
-                    : translationMode === "google"
-                    ? "Google"
-                    : "Hanzi saja"}
-                  {whisperModel !== "youtube-cc" &&
-                    (disableVad ? " · BGM Ramai" : " · Suara Bersih")}
-                </span>
-                {(clipStart > 0 || clipEnd !== null) && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-mono">
-                    Crop {Math.floor(clipStart)}s–
-                    {clipEnd !== null ? `${Math.floor(clipEnd)}s` : "akhir"}
+                {ytBothProgress?.percent != null && (
+                  <span className="shrink-0 font-mono font-extrabold text-[#FF5A5F]">
+                    {Math.round(ytBothProgress.percent)}%
                   </span>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setShowWhisperSettings((v) => !v)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-stone-200 dark:border-[#3A415A] bg-white dark:bg-[#262B3D] text-[11px] font-bold text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] cursor-pointer whitespace-nowrap"
-              >
-                <SlidersHorizontal className="w-3 h-3" />
-                {showWhisperSettings ? "Tutup Opsi" : "Opsi"}
-              </button>
+              <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-[#1D2130] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] transition-all duration-500"
+                  style={{
+                    width: `${Math.max(8, Math.min(100, ytBothProgress?.percent ?? 20))}%`,
+                  }}
+                />
+              </div>
             </div>
+          )}
+        </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input
-                type="text"
-                value={contextHint}
-                onChange={(e) => setContextHint(e.target.value)}
-                disabled={generatingWhisperSrt || translatingId}
-                placeholder="Nama tokoh / konteks (opsional)"
-                className={`${compactInputClass} flex-1 py-2`}
-              />
-              <button
-                type="button"
-                disabled={!youtubeIdPreview || generatingWhisperSrt}
-                onClick={handleGenerateWhisperSrt}
-                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-amber-400 text-stone-950 border-b-4 border-amber-600 text-xs font-extrabold hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-              >
-                {generatingWhisperSrt ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Memproses...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4" />
-                    {whisperModel === "youtube-cc"
-                      ? "Ambil CC YouTube"
-                      : "Generate SRT"}
-                  </>
-                )}
-              </button>
-            </div>
+        {/* 2 Side-by-Side Subtitle Cards: Left = Mandarin (CC / Whisper), Right = Indonesia (CC) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Left Card: 1. Mandarin (Hanzi) */}
+          <div
+            className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3.5 transition-colors ${
+              hasHanziImported
+                ? "bg-rose-50/40 dark:bg-rose-950/20 border-[#FF5A5F]/60"
+                : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54]"
+            }`}
+          >
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
+                    1. Mandarin (Hanzi)
+                  </span>
+                  {hasHanziImported ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white whitespace-nowrap">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Siap
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400 whitespace-nowrap">
+                      Belum Ada
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
+                  {hasHanziImported
+                    ? `${captions.length} kalimat · ${sections.length} section · ${hskDisplayLabel}`
+                    : "Pilih YouTube CC / Whisper untuk generate, atau upload .SRT."}
+                </p>
+              </div>
 
-            {showWhisperSettings && (
-              <div className="pt-2 border-t border-amber-200/70 dark:border-[#343B54] flex flex-wrap items-center gap-2">
+              {/* Method Selector: YouTube CC or Whisper */}
+              <div className="space-y-2">
                 <select
                   value={whisperModel}
                   onChange={(e) =>
@@ -1730,168 +1948,101 @@ export function AdminVideoEditor({
                     )
                   }
                   disabled={generatingWhisperSrt}
-                  aria-label="Pilih sumber atau model subtitle"
-                  className={`${compactInputClass} font-bold`}
+                  aria-label="Pilih metode subtitle Mandarin"
+                  className={`${compactInputClass} w-full py-2 font-bold`}
                 >
                   <option value="youtube-cc">
-                    YouTube CC: Ambil Subtitle Bawaan (Instan)
+                    YouTube CC: Bahasa Mandarin (Instan)
                   </option>
-                  <option value="large-v3-turbo">Whisper: Large-v3-Turbo (Terbaik)</option>
+                  <option value="large-v3-turbo">
+                    Whisper: Large-v3-Turbo (Terbaik)
+                  </option>
                   <option value="medium">Whisper: Medium</option>
                   <option value="small">Whisper: Small (Ringan)</option>
                   <option value="base">Whisper: Base (Cepat)</option>
                 </select>
 
-                <select
-                  value={translationMode}
-                  onChange={(e) =>
-                    setTranslationMode(
-                      e.target.value as "gemini" | "google" | "none"
-                    )
-                  }
-                  disabled={generatingWhisperSrt}
-                  aria-label="Mode terjemahan otomatis"
-                  className={`${compactInputClass} font-bold`}
-                >
-                  <option value="gemini">Terjemah: Gemini AI (Proofread + ID)</option>
-                  <option value="google">Terjemah: Google Translate</option>
-                  <option value="none">Tanpa Terjemah (Hanzi .SRT saja)</option>
-                </select>
-
                 {whisperModel !== "youtube-cc" && (
-                  <select
-                    value={disableVad ? "bgm" : "clean"}
-                    onChange={(e) => setDisableVad(e.target.value === "bgm")}
-                    disabled={generatingWhisperSrt}
-                    aria-label="Mode Audio transkripsi"
-                    className={`${compactInputClass} font-bold`}
-                  >
-                    <option value="bgm">Mode Audio: Kartun / Film (BGM Ramai)</option>
-                    <option value="clean">Mode Audio: Podcast / Vlog (Suara Bersih)</option>
-                  </select>
-                )}
-              </div>
-            )}
-
-            {geminiUsage && !generatingWhisperSrt && (
-              <div className="px-3 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-emerald-900 dark:text-emerald-200">
-                  ✨ Gemini ({geminiUsage.model}):{" "}
-                  <strong className="font-mono">
-                    {geminiUsage.totalTokens.toLocaleString("id-ID")} token
-                  </strong>{" "}
-                  <span className="opacity-75 font-mono">
-                    ({geminiUsage.promptTokens.toLocaleString("id-ID")} in ·{" "}
-                    {geminiUsage.outputTokens.toLocaleString("id-ID")} out)
-                  </span>{" "}
-                  · {geminiUsage.correctedCount} typo diperbaiki
-                </span>
-                <a
-                  href="https://aistudio.google.com/usage"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline whitespace-nowrap"
-                >
-                  Cek Kuota ↗
-                </a>
-              </div>
-            )}
-
-            {generatingWhisperSrt && (
-              <div className="p-3 rounded-xl bg-white/80 dark:bg-[#262B3D] border border-amber-200 dark:border-[#3A415A] space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-stone-950">
-                      {whisperProgress?.stage === "fetch_cc"
-                        ? translationMode !== "none"
-                          ? "1/2 Ambil CC YouTube"
-                          : "Ambil CC YouTube"
-                        : whisperProgress?.stage === "download_audio"
-                        ? translationMode !== "none"
-                          ? "1/5 Download Audio"
-                          : "1/4 Download Audio"
-                        : whisperProgress?.stage === "prepare_audio"
-                        ? translationMode !== "none"
-                          ? "2/5 Siapkan Audio"
-                          : "2/4 Siapkan Audio"
-                        : whisperProgress?.stage === "load_model"
-                        ? translationMode !== "none"
-                          ? "3/5 Model Whisper"
-                          : "3/4 Model Whisper"
-                        : whisperProgress?.stage === "transcribe"
-                        ? translationMode !== "none"
-                          ? "4/5 Transkripsi"
-                          : "4/4 Transkripsi"
-                        : whisperProgress?.stage === "translate_id"
-                        ? whisperModel === "youtube-cc"
-                          ? "2/2 Terjemahan ID"
-                          : "5/5 Terjemahan ID"
-                        : "Memproses"}
-                    </span>
-                    <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
-                      {whisperProgress?.message ??
-                        "Sedang memproses di PC lokal..."}
-                    </span>
-                  </div>
-                  {whisperProgress?.percent != null && (
-                    <span className="shrink-0 font-mono font-extrabold text-[#FF5A5F]">
-                      {Math.round(whisperProgress.percent)}%
-                    </span>
-                  )}
-                </div>
-
-                <div className="w-full h-2 rounded-full bg-stone-200 dark:bg-[#1D2130] overflow-hidden">
-                  {whisperProgress?.percent != null ? (
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] transition-all duration-300"
-                      style={{
-                        width: `${Math.max(4, Math.min(100, whisperProgress.percent))}%`,
-                      }}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={contextHint}
+                      onChange={(e) => setContextHint(e.target.value)}
+                      disabled={generatingWhisperSrt}
+                      placeholder="Nama tokoh / konteks (opsional)"
+                      className={`${compactInputClass} w-full py-1.5`}
                     />
-                  ) : (
-                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] animate-pulse" />
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 2 Clean Subtitle Status Cards (Single place for Upload & Download) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Card A: SRT Chinese (Hanzi) */}
-          <div
-            className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3.5 transition-colors ${
-              hasHanziImported
-                ? "bg-rose-50/40 dark:bg-rose-950/20 border-[#FF5A5F]/60"
-                : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54]"
-            }`}
-          >
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
-                  1. Mandarin (Hanzi)
-                </span>
-                {hasHanziImported ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white whitespace-nowrap">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Siap
-                  </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400 whitespace-nowrap">
-                    Belum Ada
-                  </span>
+                    <select
+                      value={disableVad ? "bgm" : "clean"}
+                      onChange={(e) => setDisableVad(e.target.value === "bgm")}
+                      disabled={generatingWhisperSrt}
+                      aria-label="Mode Audio transkripsi"
+                      className={`${compactInputClass} w-full py-1.5 font-bold`}
+                    >
+                      <option value="bgm">Audio: BGM Ramai</option>
+                      <option value="clean">Audio: Suara Bersih</option>
+                    </select>
+                  </div>
                 )}
               </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
-                {hasHanziImported
-                  ? `${captions.length} kalimat · ${sections.length} section · ${hskDisplayLabel}`
-                  : "Upload .SRT atau klik Generate di atas."}
-              </p>
+
+              {generatingWhisperSrt && (
+                <div className="p-2.5 rounded-xl bg-white/90 dark:bg-[#262B3D] border border-amber-200 dark:border-[#3A415A] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
+                      {whisperProgress?.message ?? "Sedang memproses..."}
+                    </span>
+                    {whisperProgress?.percent != null && (
+                      <span className="shrink-0 font-mono font-extrabold text-[#FF5A5F]">
+                        {Math.round(whisperProgress.percent)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-[#1D2130] overflow-hidden">
+                    {whisperProgress?.percent != null ? (
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] transition-all duration-300"
+                        style={{
+                          width: `${Math.max(4, Math.min(100, whisperProgress.percent))}%`,
+                        }}
+                      />
+                    ) : (
+                      <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] animate-pulse" />
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-xs font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer transition-all whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!youtubeIdPreview || generatingWhisperSrt || fetchingYtCaptions}
+                onClick={handleGenerateWhisperSrt}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                  youtubeIdPreview
+                    ? "bg-amber-400 text-stone-950 border-b-4 border-amber-600 hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 cursor-pointer disabled:opacity-60"
+                    : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
+                }`}
+              >
+                {generatingWhisperSrt ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    Memproses...
+                  </>
+                ) : (
+                  <>
+                    {whisperModel === "youtube-cc" ? (
+                      <Youtube className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Mic className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    {whisperModel === "youtube-cc" ? "Ambil CC" : "Generate"}
+                  </>
+                )}
+              </button>
+
+              <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#FF5A5F] text-white border-b-4 border-rose-700 text-xs font-extrabold hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer transition-all whitespace-nowrap">
                 <FileUp className="w-3.5 h-3.5 shrink-0" />
                 {hasHanziImported ? "Ganti .SRT" : "Upload .SRT"}
                 <input
@@ -1901,6 +2052,7 @@ export function AdminVideoEditor({
                   className="hidden"
                 />
               </label>
+
               {hasHanziImported && (
                 <>
                   <button
@@ -1924,7 +2076,7 @@ export function AdminVideoEditor({
             </div>
           </div>
 
-          {/* Card B: SRT Indonesian Translation */}
+          {/* Right Card: 2. Terjemahan Indonesia */}
           <div
             className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3.5 transition-colors ${
               hasIdImported
@@ -1932,134 +2084,203 @@ export function AdminVideoEditor({
                 : "bg-[#F8F7F5] dark:bg-[#1D2130] border-stone-200 dark:border-[#343B54]"
             }`}
           >
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
-                  2. Terjemahan Indonesia
-                </span>
-                {hasIdImported ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white whitespace-nowrap">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Siap
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-extrabold text-stone-900 dark:text-stone-100">
+                    2. Terjemahan Indonesia
                   </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400 whitespace-nowrap">
-                    Belum Ada
-                  </span>
-                )}
+                  {hasIdImported ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FF5A5F] text-white whitespace-nowrap">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Siap
+                    </span>
+                  ) : pendingIdCues.length > 0 ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-stone-950 whitespace-nowrap">
+                      Menunggu Hanzi
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-200 dark:bg-[#262B3D] text-stone-600 dark:text-stone-400 whitespace-nowrap">
+                      Belum Ada
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
+                  {hasIdImported
+                    ? `${translatedCount} / ${captions.length} kalimat terisi${
+                        idFileName ? ` · ${idFileName}` : ""
+                      }`
+                    : pendingIdCues.length > 0
+                    ? `${pendingIdCues.length} baris siap dipasangkan${
+                        idFileName ? ` · ${idFileName}` : ""
+                      }`
+                    : "Ambil CC Indonesia dari YouTube atau upload .SRT."}
+                </p>
               </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
-                {hasIdImported
-                  ? `${translatedCount} / ${captions.length} kalimat terisi${
-                      idFileName ? ` · ${idFileName}` : ""
-                    }`
-                  : hasHanziImported
-                  ? "Terjemahkan otomatis atau upload .SRT."
-                  : "Isi subtitle Mandarin dulu."}
-              </p>
+
+              {/* Fixed Source Selector: YouTube CC Only */}
+              <select
+                value="youtube-cc-id"
+                disabled
+                aria-label="Sumber terjemahan Indonesia"
+                className={`${compactInputClass} w-full py-2 font-bold opacity-85 cursor-default`}
+              >
+                <option value="youtube-cc-id">
+                  YouTube CC: Bahasa Indonesia (Instan)
+                </option>
+              </select>
+
+              {fetchingYtIdCaptions && (
+                <div className="p-2.5 rounded-xl bg-white/90 dark:bg-[#262B3D] border border-amber-200 dark:border-[#3A415A] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-stone-700 dark:text-stone-200 truncate">
+                      {ytIdProgress?.message ?? "Mengambil CC Bahasa Indonesia..."}
+                    </span>
+                    {ytIdProgress?.percent != null && (
+                      <span className="shrink-0 font-mono font-extrabold text-[#FF5A5F]">
+                        {Math.round(ytIdProgress.percent)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-[#1D2130] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF5A5F] transition-all duration-500"
+                      style={{
+                        width: `${Math.max(8, Math.min(100, ytIdProgress?.percent ?? 20))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-stone-500 dark:text-stone-400">
-                  Engine:
-                </span>
-                <div className="inline-flex items-center p-0.5 rounded-xl bg-stone-200/80 dark:bg-[#161925] border border-stone-300/60 dark:border-[#343B54]">
-                  <button
-                    type="button"
-                    disabled={!hasHanziImported || translatingId}
-                    onClick={() => setCardTranslateProvider("gemini")}
-                    className={`px-2.5 py-0.5 rounded-lg font-extrabold transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                      cardTranslateProvider === "gemini"
-                        ? "bg-amber-400 text-stone-950 shadow-xs"
-                        : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200"
-                    }`}
-                  >
-                    Gemini AI
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!hasHanziImported || translatingId}
-                    onClick={() => setCardTranslateProvider("google")}
-                    className={`px-2.5 py-0.5 rounded-lg font-extrabold transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                      cardTranslateProvider === "google"
-                        ? "bg-amber-400 text-stone-950 shadow-xs"
-                        : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200"
-                    }`}
-                  >
-                    Google Translate
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!hasHanziImported || translatingId}
-                  onClick={handleAutoTranslateIndonesian}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
-                    hasHanziImported
-                      ? "bg-amber-400 text-stone-950 border-b-4 border-amber-600 hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 cursor-pointer disabled:opacity-60"
-                      : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
-                  }`}
-                >
-                  {translatingId ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      Menerjemah...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      {cardTranslateProvider === "gemini"
-                        ? "Terjemah (Gemini)"
-                        : "Terjemah (Google)"}
-                    </>
-                  )}
-                </button>
-
-                <label
-                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
-                    hasHanziImported
-                      ? "bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer"
-                      : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
-                  }`}
-                >
-                  <FileUp className="w-3.5 h-3.5 shrink-0" />
-                  {hasIdImported ? "Ganti .SRT" : "Upload .SRT"}
-                  <input
-                    type="file"
-                    accept=".srt,.txt"
-                    disabled={!hasHanziImported}
-                    onChange={handleIndonesianSrtUpload}
-                    className="hidden"
-                  />
-                </label>
-
-                {hasIdImported && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!youtubeIdPreview || fetchingYtIdCaptions || fetchingYtCaptions}
+                onClick={handleFetchYouTubeIndonesianCaptions}
+                title={
+                  !youtubeIdPreview
+                    ? "Masukkan link YouTube terlebih dahulu"
+                    : "Ambil CC Bahasa Indonesia langsung dari YouTube"
+                }
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                  youtubeIdPreview
+                    ? "bg-amber-400 text-stone-950 border-b-4 border-amber-600 hover:bg-amber-300 active:border-b-0 active:translate-y-0.5 cursor-pointer disabled:opacity-60"
+                    : "bg-stone-100 dark:bg-[#1D2130] border-2 border-stone-200 dark:border-[#343B54] text-stone-400 cursor-not-allowed opacity-60"
+                }`}
+              >
+                {fetchingYtIdCaptions ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={handleDownloadIdSrt}
-                      title="Download file .SRT Indonesia"
-                      className="shrink-0 p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearTranslations}
-                      title="Hapus semua terjemahan"
-                      className="shrink-0 p-2.5 rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] hover:bg-rose-100 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    Mengambil CC...
+                  </>
+                ) : (
+                  <>
+                    <Youtube className="w-3.5 h-3.5 shrink-0" />
+                    Ambil CC
                   </>
                 )}
-              </div>
+              </button>
+
+              <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 cursor-pointer">
+                <FileUp className="w-3.5 h-3.5 shrink-0" />
+                {hasIdImported || pendingIdCues.length > 0
+                  ? "Ganti .SRT"
+                  : "Upload .SRT"}
+                <input
+                  type="file"
+                  accept=".srt,.txt"
+                  onChange={handleIndonesianSrtUpload}
+                  className="hidden"
+                />
+              </label>
+
+              {(hasIdImported || pendingIdCues.length > 0) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDownloadIdSrt}
+                    title="Download file .SRT Indonesia"
+                    className="shrink-0 p-2.5 rounded-2xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingIdCues([]);
+                      setShowPendingIdPreview(false);
+                      handleClearTranslations();
+                    }}
+                    title="Hapus semua terjemahan"
+                    className="shrink-0 p-2.5 rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-[#FF5A5F] hover:bg-rose-100 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
+
+        {/* Preview Panel for Pending Indonesian Subtitles (before Hanzi is uploaded) */}
+        {!hasHanziImported && pendingIdCues.length > 0 && (
+          <div className="rounded-2xl border-2 border-amber-200/80 dark:border-[#3A415A] bg-amber-50/40 dark:bg-[#1D2130] overflow-hidden">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-stone-950 shrink-0">
+                  Preview ID
+                </span>
+                <p className="text-xs font-bold text-stone-700 dark:text-stone-200 truncate">
+                  {pendingIdCues.length} baris terjemahan Indonesia siap dipasangkan ke Mandarin
+                  {idFileName ? ` · ${idFileName}` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowPendingIdPreview((v) => !v)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-stone-900 dark:bg-[#262B3D] border border-stone-800 dark:border-[#343B54] text-[11px] font-extrabold text-white hover:opacity-90 cursor-pointer"
+                >
+                  {showPendingIdPreview ? (
+                    <>
+                      Tutup Preview
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Lihat Preview
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {showPendingIdPreview && (
+              <div className="border-t border-amber-200/70 dark:border-[#343B54] max-h-64 overflow-y-auto divide-y divide-stone-200/60 dark:divide-[#343B54]/70 bg-white/80 dark:bg-[#191D2A]">
+                {pendingIdCues.map((cue, idx) => (
+                  <div
+                    key={`pending-id-${idx}`}
+                    className="px-4 py-2 flex items-start gap-3 text-xs"
+                  >
+                    <span className="shrink-0 font-mono text-[11px] font-bold text-stone-400 tabular-nums w-8">
+                      #{idx + 1}
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-amber-700 dark:text-amber-400 tabular-nums">
+                      {formatSrtTime(cue.start_time).slice(0, 8)} →{" "}
+                      {formatSrtTime(cue.end_time).slice(0, 8)}
+                    </span>
+                    <span className="text-stone-800 dark:text-stone-100 leading-snug">
+                      {cue.text}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Optional Collapsible Manual SRT Paste */}
         {showManualSrtPaste && (

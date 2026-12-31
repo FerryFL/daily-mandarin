@@ -16,6 +16,38 @@ import {
 
 const VIDEOS_PER_PAGE = 9;
 
+function getPaginationItems(
+  currentPage: number,
+  totalPages: number
+): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  if (currentPage <= 4) {
+    return [1, 2, 3, 4, 5, "ellipsis", totalPages];
+  }
+  if (currentPage >= totalPages - 3) {
+    return [
+      1,
+      "ellipsis",
+      totalPages - 4,
+      totalPages - 3,
+      totalPages - 2,
+      totalPages - 1,
+      totalPages,
+    ];
+  }
+  return [
+    1,
+    "ellipsis",
+    currentPage - 1,
+    currentPage,
+    currentPage + 1,
+    "ellipsis",
+    totalPages,
+  ];
+}
+
 interface FilterPillOption {
   key: string;
   label: string;
@@ -130,12 +162,14 @@ function FilterPillRow({
 
 interface VideoCatalogProps {
   videos: MandarinVideo[];
+  defaultCategory?: string | null;
   defaultSeries?: string | null;
   onOpenRequest?: () => void;
 }
 
 export function VideoCatalog({
   videos,
+  defaultCategory = null,
   defaultSeries = null,
   onOpenRequest,
 }: VideoCatalogProps) {
@@ -144,7 +178,14 @@ export function VideoCatalog({
   const isEn = lang === "en";
   const isGuest = !authLoading && !user;
   const [selectedHsk, setSelectedHsk] = useState<HskLevel | "all">("all");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    const normalized = defaultCategory?.trim().toLowerCase();
+    if (!normalized || normalized === "all") return "all";
+    const exists = videos.some(
+      (v) => (v.category?.trim().toLowerCase() ?? "") === normalized
+    );
+    return exists ? normalized : "all";
+  });
   const [selectedSeries, setSelectedSeries] = useState<string>(() => {
     const normalized = defaultSeries?.trim().toLowerCase();
     if (!normalized || normalized === "all") return "all";
@@ -159,9 +200,10 @@ export function VideoCatalog({
   const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
   const catalogTopRef = useRef<HTMLDivElement | null>(null);
 
-  const demoVideoId = useMemo(() => {
-    const explicit = videos.find((v) => v.is_demo);
-    return explicit?.id ?? videos[0]?.id ?? null;
+  const demoVideoIds = useMemo(() => {
+    const explicit = videos.filter((v) => v.is_demo).map((v) => v.id);
+    if (explicit.length > 0) return new Set(explicit);
+    return new Set(videos[0]?.id ? [videos[0].id] : []);
   }, [videos]);
 
   useEffect(() => {
@@ -270,13 +312,13 @@ export function VideoCatalog({
   }, [videos, selectedHsk, selectedCategory, selectedSeries, searchQuery]);
 
   const orderedVideos = useMemo(() => {
-    if (!isGuest || !demoVideoId) return filteredVideos;
+    if (!isGuest || demoVideoIds.size === 0) return filteredVideos;
     return [...filteredVideos].sort((a, b) => {
-      if (a.id === demoVideoId) return -1;
-      if (b.id === demoVideoId) return 1;
-      return 0;
+      const aDemo = demoVideoIds.has(a.id) ? 1 : 0;
+      const bDemo = demoVideoIds.has(b.id) ? 1 : 0;
+      return bDemo - aDemo;
     });
-  }, [filteredVideos, isGuest, demoVideoId]);
+  }, [filteredVideos, isGuest, demoVideoIds]);
 
   const totalPages = Math.max(
     1,
@@ -387,8 +429,8 @@ export function VideoCatalog({
                 }
               }}
               allLabel={isEn ? "All" : "Semua"}
-              showMoreLabel="Show more"
-              showLessLabel="Show less"
+              showMoreLabel={isEn ? "Show more" : "Lihat semua"}
+              showLessLabel={isEn ? "Show less" : "Lebih sedikit"}
             />
           )}
 
@@ -400,8 +442,8 @@ export function VideoCatalog({
               selected={selectedSeries}
               onSelect={setSelectedSeries}
               allLabel={isEn ? "All" : "Semua"}
-              showMoreLabel="Show more"
-              showLessLabel="Show less"
+              showMoreLabel={isEn ? "Show more" : "Lihat semua"}
+              showLessLabel={isEn ? "Show less" : "Lebih sedikit"}
             />
           )}
         </div>
@@ -441,7 +483,7 @@ export function VideoCatalog({
                 ? `https://img.youtube.com/vi/${video.youtube_id}/hqdefault.jpg`
                 : null);
 
-            const isDemo = video.id === demoVideoId;
+            const isDemo = demoVideoIds.has(video.id);
             const isLocked = isGuest && !isDemo;
             const isOpening = openingVideoId === video.id;
 
@@ -600,45 +642,29 @@ export function VideoCatalog({
             </button>
 
             <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1)
-                .filter((p) => {
-                  if (totalPages <= 7) return true;
-                  return (
-                    p === 1 ||
-                    p === totalPages ||
-                    Math.abs(p - currentPage) <= 1
-                  );
-                })
-                .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
-                  if (idx > 0 && p - arr[idx - 1] > 1) {
-                    acc.push("ellipsis");
-                  }
-                  acc.push(p);
-                  return acc;
-                }, [])
-                .map((item, idx) =>
-                  item === "ellipsis" ? (
-                    <span
-                      key={`ellipsis-${idx}`}
-                      className="px-1.5 text-xs font-bold text-stone-400"
-                    >
-                      …
-                    </span>
-                  ) : (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => handlePageChange(item)}
-                      className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
-                        item === currentPage
-                          ? "bg-[#FF5A5F] text-white shadow-xs"
-                          : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
-                      }`}
-                    >
-                      {item}
-                    </button>
-                  )
-                )}
+              {getPaginationItems(currentPage, totalPages).map((item, idx) =>
+                item === "ellipsis" ? (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    className="w-9 h-9 inline-flex items-center justify-center text-xs font-bold text-stone-400 select-none"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => handlePageChange(item)}
+                    className={`w-9 h-9 inline-flex items-center justify-center rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
+                      item === currentPage
+                        ? "bg-[#FF5A5F] text-white shadow-xs"
+                        : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
             </div>
 
             <button

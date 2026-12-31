@@ -28,6 +28,13 @@ import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { CelebrationSplash } from "@/components/CelebrationSplash";
 import { MandarinMascot } from "@/components/MandarinMascot";
+import {
+  BambooDecor,
+  CloudDecor,
+  HanziCharm,
+  LanternDecor,
+  TeaCupDecor,
+} from "@/components/PracticeDecorations";
 import { HskBadge } from "@/components/HskBadge";
 import { HorizontalScrollStrip } from "@/components/HorizontalScrollStrip";
 import { WordDetailModal } from "@/components/WordDetailModal";
@@ -1319,47 +1326,98 @@ export default function PracticePage() {
     },
   ];
 
+  const activeHskStages = getStagesByHsk(selectedHsk);
+  const activeHskDoneCount = activeHskStages.filter(
+    (s) => progressMap[`${selectedHsk}-${s.stageNumber}`]?.completed
+  ).length;
+  const activeHskPct =
+    activeHskStages.length > 0
+      ? Math.round((activeHskDoneCount / activeHskStages.length) * 100)
+      : 0;
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-6">
-      {/* Header Banner */}
-      <div className="bg-white dark:bg-[#262B3D] rounded-3xl border-2 border-stone-200 dark:border-[#343B54] p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <MandarinMascot mood="happy" size={76} className="shrink-0" />
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#FF5A5F]">
-              <Gamepad2 className="w-4 h-4" />
-              <span>
-                Latihan · {hskVersion === "3.0" ? "HSK 1–9" : "HSK 1–6"}
-              </span>
+      {/* Decorated Header Banner */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-white via-white to-rose-50/70 dark:from-[#262B3D] dark:via-[#262B3D] dark:to-[#2E2538] rounded-3xl border-2 border-stone-200 dark:border-[#343B54] p-5 sm:p-6 shadow-sm space-y-4">
+        {/* Ambient Decorative Motifs */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-16 w-56 h-56 rounded-full bg-[#FF5A5F]/12 dark:bg-[#FF5A5F]/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-20 -left-16 w-48 h-48 rounded-full bg-amber-400/12 dark:bg-amber-400/10 blur-3xl"
+        />
+        <CloudDecor className="pointer-events-none absolute top-3 right-28 w-24 h-12 text-rose-200/50 dark:text-white/[0.04] hidden sm:block" />
+        <LanternDecor className="pointer-events-none absolute -top-2 right-5 w-11 h-16 opacity-85 hidden sm:block" />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute bottom-1 right-6 hanzi-font text-7xl font-black text-stone-900/[0.035] dark:text-white/[0.04] leading-none"
+        >
+          学
+        </span>
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <div
+                aria-hidden="true"
+                className="absolute inset-1 rounded-full bg-rose-200/60 dark:bg-[#FF5A5F]/20 blur-md"
+              />
+              <MandarinMascot mood="happy" size={78} className="relative" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100">
-              Lengkapi Kalimat
-            </h1>
-            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
-              Selesaikan tiap level bersama Xiao Bao untuk buka tahap berikutnya &amp; kumpulkan Gems!
-            </p>
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-900/60 text-[11px] font-extrabold uppercase tracking-wider text-[#FF5A5F]">
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>
+                  Latihan · {hskVersion === "3.0" ? "HSK 1–9" : "HSK 1–6"}
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-stone-100">
+                Lengkapi Kalimat
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+                Selesaikan tiap level bersama Xiao Bao untuk buka tahap berikutnya &amp; kumpulkan Gems!
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 sm:pr-10">
+            <div className="px-3.5 py-2.5 rounded-2xl bg-amber-50/95 dark:bg-amber-950/40 border-2 border-amber-200 dark:border-amber-800/60 text-center shadow-xs">
+              <p className="text-[10px] font-extrabold uppercase text-amber-700 dark:text-amber-400">
+                Bintang
+              </p>
+              <p className="text-base font-extrabold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 tabular-nums">
+                <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                {totalStats.stars}/{totalStats.maxStars}
+              </p>
+            </div>
+            <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-50/95 dark:bg-emerald-950/40 border-2 border-emerald-200 dark:border-emerald-800/60 text-center shadow-xs">
+              <p className="text-[10px] font-extrabold uppercase text-emerald-700 dark:text-emerald-400">
+                Selesai
+              </p>
+              <p className="text-base font-extrabold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 tabular-nums">
+                <Trophy className="w-4 h-4 text-emerald-500" />
+                {totalStats.completed}/{totalStats.totalStages}
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="px-3.5 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-200 dark:border-amber-800/60 text-center">
-            <p className="text-[10px] font-extrabold uppercase text-amber-700 dark:text-amber-400">
-              Bintang
-            </p>
-            <p className="text-base font-extrabold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 tabular-nums">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
-              {totalStats.stars}/{totalStats.maxStars}
-            </p>
+        {/* Active HSK Progress Bar */}
+        <div className="relative z-10 pt-3 border-t border-stone-200/70 dark:border-[#343B54]/80 flex items-center gap-3">
+          <span className="text-[11px] font-extrabold text-stone-600 dark:text-stone-300 shrink-0">
+            Progres {formatHskLevelLabel(selectedHsk)}
+          </span>
+          <div className="flex-1 h-2.5 rounded-full bg-stone-200/80 dark:bg-[#1B1F2E] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#FF5A5F] to-amber-400 transition-all duration-500"
+              style={{ width: `${activeHskPct}%` }}
+            />
           </div>
-          <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border-2 border-emerald-200 dark:border-emerald-800/60 text-center">
-            <p className="text-[10px] font-extrabold uppercase text-emerald-700 dark:text-emerald-400">
-              Selesai
-            </p>
-            <p className="text-base font-extrabold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 tabular-nums">
-              <Trophy className="w-4 h-4 text-emerald-500" />
-              {totalStats.completed}/{totalStats.totalStages}
-            </p>
-          </div>
+          <span className="text-[11px] font-extrabold text-[#FF5A5F] tabular-nums shrink-0">
+            {activeHskDoneCount}/{activeHskStages.length} ({activeHskPct}%)
+          </span>
         </div>
       </div>
 
@@ -1453,37 +1511,119 @@ export default function PracticePage() {
           </div>
         </div>
       ) : (
-        <div className="space-y-8 pb-8">
+        <div className="space-y-10 pb-8">
           {unitsForHsk.map((unit, unitIdx) => {
             const theme = UNIT_THEMES[unitIdx % UNIT_THEMES.length];
+            const unitCompletedCount = unit.stages.filter(
+              (s) => progressMap[`${s.hskLevel}-${s.stageNumber}`]?.completed
+            ).length;
+            const unitAllDone =
+              unit.stages.length > 0 &&
+              unitCompletedCount === unit.stages.length;
+            const decorVariant = unitIdx % 3;
 
             return (
               <section
                 key={`${unit.hskLevel}-unit-${unit.unitNumber}`}
                 className="space-y-7"
               >
-                {/* Minimalist Horizontal Line Level Divider */}
-                <div className="max-w-lg mx-auto flex items-center gap-3 px-2 pt-2">
+                {/* Vibrant 3D Unit Banner Card */}
+                <div
+                  className={`relative overflow-hidden max-w-xl mx-auto rounded-3xl border-b-4 px-5 py-4 shadow-md ${theme.banner}`}
+                >
+                  <CloudDecor className="pointer-events-none absolute -top-2 right-12 w-24 h-12 text-white/15" />
+                  <CloudDecor className="pointer-events-none absolute -bottom-3 -left-4 w-20 h-10 text-white/10" />
                   <span
                     aria-hidden="true"
-                    className="h-px flex-1 bg-stone-200 dark:bg-[#343B54]"
-                  />
-                  <h2 className="shrink-0 text-xs sm:text-sm font-extrabold text-stone-500 dark:text-stone-400 tracking-wide text-center">
-                    Level {unit.unitNumber} - {unit.title}
-                  </h2>
-                  <span
-                    aria-hidden="true"
-                    className="h-px flex-1 bg-stone-200 dark:bg-[#343B54]"
-                  />
+                    className="pointer-events-none select-none absolute -bottom-2 right-4 hanzi-font text-6xl font-black text-white/12 leading-none"
+                  >
+                    {decorVariant === 0 ? "福" : decorVariant === 1 ? "竹" : "乐"}
+                  </span>
+
+                  <div className="relative z-10 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${theme.badge}`}
+                        >
+                          Level {unit.unitNumber}
+                        </span>
+                        {unitAllDone && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-300 text-amber-950">
+                            <Trophy className="w-3 h-3" />
+                            Tuntas!
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-base sm:text-lg font-extrabold tracking-tight mt-1 truncate">
+                        {unit.title}
+                      </h2>
+                    </div>
+
+                    <div
+                      className={`shrink-0 px-3 py-1.5 rounded-2xl text-xs font-extrabold tabular-nums ${theme.badge}`}
+                    >
+                      {unitCompletedCount}/{unit.stages.length}
+                    </div>
+                  </div>
                 </div>
 
-                {/* Circular Zig-Zag Sub-Level Nodes (visible on mobile & desktop!) */}
-                <div className="relative max-w-md mx-auto flex flex-col items-center gap-7 sm:gap-8 py-2">
+                {/* Circular Zig-Zag Sub-Level Nodes + Playful Side Decorations */}
+                <div className="relative max-w-xl mx-auto flex flex-col items-center gap-7 sm:gap-8 py-3">
                   {/* Subtle center vertical guide */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute top-10 bottom-10 left-1/2 -translate-x-1/2 w-0.5 border-l-2 border-dashed border-stone-200 dark:border-[#343B54]/80"
                   />
+
+                  {/* Side Scene Decorations (alternating per unit, never blocking nodes) */}
+                  {decorVariant === 0 && (
+                    <>
+                      <div className="pointer-events-none select-none absolute top-8 right-2 sm:right-6 flex flex-col items-center gap-2 opacity-90">
+                        <LanternDecor className="w-11 h-16 sm:w-14 sm:h-20 animate-dm-mascot-float" />
+                        <HanziCharm hanzi="加油!" accent="rose" className="hidden sm:inline-flex" />
+                      </div>
+                      <div className="pointer-events-none select-none absolute bottom-12 left-1 sm:left-4 flex flex-col items-center gap-1">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-[10px] font-extrabold text-[#FF5A5F] shadow-xs">
+                          Semangat! ✨
+                        </span>
+                        <MandarinMascot mood="happy" size={64} className="sm:scale-110" />
+                      </div>
+                      <CloudDecor className="pointer-events-none absolute top-1/2 left-4 w-16 h-8 text-stone-200/70 dark:text-[#343B54]/50 hidden sm:block" />
+                    </>
+                  )}
+
+                  {decorVariant === 1 && (
+                    <>
+                      <div className="pointer-events-none select-none absolute top-10 left-2 sm:left-6 flex flex-col items-center gap-2 opacity-90">
+                        <BambooDecor className="w-12 h-20 sm:w-16 sm:h-24" />
+                        <HanziCharm hanzi="好棒" accent="emerald" className="hidden sm:inline-flex" />
+                      </div>
+                      <div className="pointer-events-none select-none absolute bottom-10 right-2 sm:right-6 flex flex-col items-center gap-1.5 opacity-95">
+                        <TeaCupDecor className="w-12 h-12 sm:w-16 sm:h-16 animate-dm-mascot-float" />
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-[10px] font-extrabold text-amber-700 dark:text-amber-300 hidden sm:inline-block">
+                          Santai dulu 🍵
+                        </span>
+                      </div>
+                      <CloudDecor className="pointer-events-none absolute top-1/2 right-4 w-16 h-8 text-sky-200/70 dark:text-sky-900/30 hidden sm:block" />
+                    </>
+                  )}
+
+                  {decorVariant === 2 && (
+                    <>
+                      <div className="pointer-events-none select-none absolute top-8 left-2 sm:left-6 flex flex-col items-center gap-2 opacity-90">
+                        <LanternDecor className="w-11 h-16 sm:w-14 sm:h-20 animate-dm-mascot-float" />
+                        <HanziCharm hanzi="继续" accent="violet" className="hidden sm:inline-flex" />
+                      </div>
+                      <div className="pointer-events-none select-none absolute bottom-10 right-1 sm:right-4 flex flex-col items-center gap-1">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-[10px] font-extrabold text-violet-600 dark:text-violet-300 shadow-xs">
+                          Mantap! 🎉
+                        </span>
+                        <MandarinMascot mood="celebrate" size={64} className="sm:scale-110" />
+                      </div>
+                      <BambooDecor className="pointer-events-none absolute top-1/2 right-5 w-12 h-20 opacity-60 hidden sm:block" />
+                    </>
+                  )}
 
                   {unit.stages.map((stage, subIdx) => {
                     const nodeKey = `${stage.hskLevel}-${stage.stageNumber}`;
@@ -1517,34 +1657,52 @@ export default function PracticePage() {
                             </div>
                           )}
 
-                          {/* Duolingo 3D Circular Button */}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedNodeKey((prev) =>
-                                prev === nodeKey ? null : nodeKey
-                              )
-                            }
-                            aria-expanded={isPopoverOpen}
-                            aria-label={`Level ${unit.unitNumber} Sub-level ${subNum}: ${stage.title}`}
-                            className={`relative w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full border-b-[6px] flex items-center justify-center font-extrabold text-xl transition-all cursor-pointer active:border-b-0 active:translate-y-1.5 ${
-                              !unlocked
-                                ? "bg-stone-200 dark:bg-[#2A3045] border-stone-300 dark:border-[#1B1F2E] text-stone-400 dark:text-stone-500"
-                                : completed
-                                ? "bg-emerald-500 border-emerald-700 text-white shadow-lg shadow-emerald-500/20 hover:brightness-105"
-                                : `${theme.nodeActive} shadow-lg ring-8 ${theme.ring} hover:brightness-105`
-                            }`}
-                          >
-                            {!unlocked ? (
-                              <Lock className="w-6 h-6" />
-                            ) : completed ? (
-                              <Check className="w-8 h-8 stroke-[3]" />
-                            ) : (
-                              <Sparkles className="w-8 h-8 stroke-[2.2]" />
+                          <div className="relative">
+                            {/* Soft glowing halo behind active node */}
+                            {isCurrentNext && (
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -inset-3 rounded-full bg-[#FF5A5F]/20 dark:bg-[#FF5A5F]/25 blur-xl animate-pulse"
+                              />
                             )}
-                          </button>
 
-                          {/* Sub-level Label under Circle (larger & clean, no stars) */}
+                            {/* Duolingo 3D Circular Button */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedNodeKey((prev) =>
+                                  prev === nodeKey ? null : nodeKey
+                                )
+                              }
+                              aria-expanded={isPopoverOpen}
+                              aria-label={`Level ${unit.unitNumber} Sub-level ${subNum}: ${stage.title}`}
+                              className={`relative w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full border-b-[6px] flex items-center justify-center font-extrabold text-xl transition-all cursor-pointer active:border-b-0 active:translate-y-1.5 ${
+                                !unlocked
+                                  ? "bg-stone-200 dark:bg-[#2A3045] border-stone-300 dark:border-[#1B1F2E] text-stone-400 dark:text-stone-500"
+                                  : completed
+                                  ? "bg-emerald-500 border-emerald-700 text-white shadow-lg shadow-emerald-500/20 hover:brightness-105"
+                                  : `${theme.nodeActive} shadow-lg ring-8 ${theme.ring} hover:brightness-105`
+                              }`}
+                            >
+                              {!unlocked ? (
+                                <Lock className="w-6 h-6" />
+                              ) : completed ? (
+                                <Check className="w-8 h-8 stroke-[3]" />
+                              ) : (
+                                <Sparkles className="w-8 h-8 stroke-[2.2]" />
+                              )}
+                            </button>
+
+                            {/* Floating Star Pill on Completed Nodes */}
+                            {completed && (prog?.stars ?? 0) > 0 && (
+                              <span className="pointer-events-none absolute -bottom-1 -right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 border-2 border-white dark:border-[#1E2230] text-[10px] font-extrabold shadow-xs tabular-nums">
+                                <Star className="w-2.5 h-2.5 fill-amber-950 text-amber-950" />
+                                {prog?.stars}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Sub-level Label under Circle */}
                           <span className="mt-2.5 text-xs sm:text-sm font-extrabold text-stone-800 dark:text-stone-100 text-center max-w-[165px] sm:max-w-[190px] leading-snug">
                             {stage.title}
                           </span>
@@ -1636,17 +1794,19 @@ export default function PracticePage() {
             );
           })}
 
-          {/* Coming Soon Teaser */}
+          {/* Decorated Coming Soon Teaser */}
           <div className="max-w-md mx-auto pt-2">
-            <div className="rounded-3xl border-2 border-dashed border-stone-200 dark:border-[#343B54] bg-stone-50/70 dark:bg-[#1D2130]/60 px-5 py-5 text-center space-y-1.5">
-              <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-500 flex items-center justify-center">
+            <div className="relative overflow-hidden rounded-3xl border-2 border-dashed border-stone-200 dark:border-[#343B54] bg-gradient-to-br from-amber-50/60 via-white to-rose-50/60 dark:from-[#1D2130]/90 dark:via-[#23283A]/90 dark:to-[#2A2233]/80 px-5 py-6 text-center space-y-2 shadow-xs">
+              <CloudDecor className="pointer-events-none absolute -top-2 -left-3 w-20 h-10 text-amber-200/50 dark:text-white/[0.04]" />
+              <LanternDecor className="pointer-events-none absolute -top-2 right-3 w-9 h-14 opacity-75" />
+              <div className="relative z-10 w-11 h-11 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-500 flex items-center justify-center shadow-xs">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <p className="text-sm font-extrabold text-stone-800 dark:text-stone-100">
+              <p className="relative z-10 text-sm font-extrabold text-stone-800 dark:text-stone-100">
                 Level selanjutnya segera hadir!
               </p>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                Materi &amp; soal baru sedang kami siapkan.
+              <p className="relative z-10 text-xs text-stone-500 dark:text-stone-400">
+                Materi &amp; soal baru sedang kami siapkan bersama Xiao Bao.
               </p>
             </div>
           </div>

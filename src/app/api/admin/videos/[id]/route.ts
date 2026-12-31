@@ -208,22 +208,10 @@ export async function PATCH(
     await client.query("BEGIN");
 
     if (hasDemo) {
-      if (body.is_demo) {
-        // Ensure only 1 video is marked as demo at a time
-        await client.query(
-          `update public.mandarin_videos set is_demo = false where is_demo = true and id <> $1`,
-          [id]
-        );
-        await client.query(
-          `update public.mandarin_videos set is_demo = true where id = $1`,
-          [id]
-        );
-      } else {
-        await client.query(
-          `update public.mandarin_videos set is_demo = false where id = $1`,
-          [id]
-        );
-      }
+      await client.query(
+        `update public.mandarin_videos set is_demo = $1 where id = $2`,
+        [body.is_demo, id]
+      );
     }
 
     if (hasPublished) {

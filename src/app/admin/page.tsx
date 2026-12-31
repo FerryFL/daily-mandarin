@@ -41,6 +41,38 @@ import type {
 
 const ADMIN_VIDEOS_PER_PAGE = 10;
 
+function getPaginationItems(
+  currentPage: number,
+  totalPages: number
+): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  if (currentPage <= 4) {
+    return [1, 2, 3, 4, 5, "ellipsis", totalPages];
+  }
+  if (currentPage >= totalPages - 3) {
+    return [
+      1,
+      "ellipsis",
+      totalPages - 4,
+      totalPages - 3,
+      totalPages - 2,
+      totalPages - 1,
+      totalPages,
+    ];
+  }
+  return [
+    1,
+    "ellipsis",
+    currentPage - 1,
+    currentPage,
+    currentPage + 1,
+    "ellipsis",
+    totalPages,
+  ];
+}
+
 interface AdminFeedbackItem {
   id: string;
   user_id: string | null;
@@ -63,8 +95,9 @@ export default function AdminDashboardPage() {
   const [videos, setVideos] = useState<MandarinVideo[]>([]);
   const [requests, setRequests] = useState<MandarinVideoRequest[]>([]);
   const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>([]);
+  const [defaultHomeCategory, setDefaultHomeCategory] = useState<string>("");
   const [defaultHomeSeries, setDefaultHomeSeries] = useState<string>("");
-  const [savingDefaultSeries, setSavingDefaultSeries] = useState(false);
+  const [savingDefaultFilter, setSavingDefaultFilter] = useState(false);
   const [videoSearch, setVideoSearch] = useState("");
   const [videoPage, setVideoPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -84,13 +117,21 @@ export default function AdminDashboardPage() {
           .then((r) => (r.ok ? r.json() : { data: [] }))
           .catch(() => ({ data: [] })),
         fetch("/api/admin/settings", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : { default_home_series: null }))
-          .catch(() => ({ default_home_series: null })),
+          .then((r) =>
+            r.ok
+              ? r.json()
+              : { default_home_series: null, default_home_category: null }
+          )
+          .catch(() => ({
+            default_home_series: null,
+            default_home_category: null,
+          })),
       ]);
 
       if (Array.isArray(vidJson.data)) setVideos(vidJson.data);
       if (Array.isArray(reqJson.data)) setRequests(reqJson.data);
       if (Array.isArray(fbJson.data)) setFeedbacks(fbJson.data);
+      setDefaultHomeCategory(settingsJson?.default_home_category || "");
       setDefaultHomeSeries(settingsJson?.default_home_series || "");
 
       if (showToast) {
@@ -121,16 +162,60 @@ export default function AdminDashboardPage() {
   ).length;
   const openFeedbackCount = feedbacks.filter((f) => f.status === "open").length;
 
+  const availableCategories = Array.from(
+    new Set(
+      videos
+        .map((v) => v.category?.trim())
+        .filter((c): c is string => Boolean(c))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   const availableSeries = Array.from(
     new Set(
       videos
+        .filter((v) => {
+          if (!defaultHomeCategory) return true;
+          return (
+            (v.category?.trim().toLowerCase() ?? "") ===
+            defaultHomeCategory.trim().toLowerCase()
+          );
+        })
         .map((v) => v.series?.trim())
         .filter((s): s is string => Boolean(s))
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  const handleChangeDefaultCategory = async (nextCategory: string) => {
+    setSavingDefaultFilter(true);
+    setDefaultHomeCategory(nextCategory);
+    setDefaultHomeSeries("");
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          default_home_category: nextCategory || null,
+          default_home_series: null,
+        }),
+      });
+      if (res.ok) {
+        toast.success(
+          nextCategory
+            ? `Filter default Kategori diubah ke "${nextCategory}" (Serial/Film direset ke Semua)!`
+            : "Filter default Home (Kategori & Serial/Film) diubah ke Semua."
+        );
+      } else {
+        toast.error("Gagal menyimpan filter default Home.");
+      }
+    } catch {
+      toast.error("Gagal menyimpan filter default Home.");
+    } finally {
+      setSavingDefaultFilter(false);
+    }
+  };
+
   const handleChangeDefaultSeries = async (nextSeries: string) => {
-    setSavingDefaultSeries(true);
+    setSavingDefaultFilter(true);
     setDefaultHomeSeries(nextSeries);
     try {
       const res = await fetch("/api/admin/settings", {
@@ -143,8 +228,8 @@ export default function AdminDashboardPage() {
       if (res.ok) {
         toast.success(
           nextSeries
-            ? `Filter default Home diubah ke "${nextSeries}"!`
-            : "Filter default Home diubah ke Semua."
+            ? `Filter default Serial/Film diubah ke "${nextSeries}"!`
+            : "Filter default Serial/Film diubah ke Semua."
         );
       } else {
         toast.error("Gagal menyimpan filter default Home.");
@@ -152,7 +237,7 @@ export default function AdminDashboardPage() {
     } catch {
       toast.error("Gagal menyimpan filter default Home.");
     } finally {
-      setSavingDefaultSeries(false);
+      setSavingDefaultFilter(false);
     }
   };
 
@@ -218,14 +303,13 @@ export default function AdminDashboardPage() {
 
     if (res.ok) {
       setVideos((prev) =>
-        prev.map((v) => ({
-          ...v,
-          is_demo: v.id === video.id ? nextVal : nextVal ? false : v.is_demo,
-        }))
+        prev.map((v) =>
+          v.id === video.id ? { ...v, is_demo: nextVal } : v
+        )
       );
       toast.success(
         nextVal
-          ? `"${video.title}" dipilih sebagai video Demo untuk pengunjung!`
+          ? `"${video.title}" ditambahkan ke daftar video Demo!`
           : `Status Demo pada "${video.title}" dihapus.`
       );
     } else {
@@ -366,6 +450,66 @@ export default function AdminDashboardPage() {
     );
   }
 
+  const videoPagination =
+    totalVideoPages > 1 ? (
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <p className="text-xs font-bold text-stone-400 tabular-nums">
+          Halaman {safeVideoPage} dari {totalVideoPages} ({filteredVideos.length} video)
+        </p>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={safeVideoPage <= 1}
+            onClick={() => setVideoPage((p) => Math.max(1, p - 1))}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Sebelumnya</span>
+          </button>
+
+          <div className="flex items-center gap-1">
+            {getPaginationItems(safeVideoPage, totalVideoPages).map(
+              (item, idx) =>
+                item === "ellipsis" ? (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    className="w-9 h-9 inline-flex items-center justify-center text-xs font-bold text-stone-400 select-none"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setVideoPage(item)}
+                    className={`w-9 h-9 inline-flex items-center justify-center rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
+                      item === safeVideoPage
+                        ? "bg-[#FF5A5F] text-white shadow-xs"
+                        : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={safeVideoPage >= totalVideoPages}
+            onClick={() =>
+              setVideoPage((p) => Math.min(totalVideoPages, p + 1))
+            }
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <span className="hidden sm:inline">Berikutnya</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       {/* Header */}
@@ -463,7 +607,7 @@ export default function AdminDashboardPage() {
                   : "bg-[#FF5A5F] text-white"
               }`}
             >
-              {pendingRequestCount} baru
+              {pendingRequestCount}
             </span>
           ) : (
             <span
@@ -497,7 +641,7 @@ export default function AdminDashboardPage() {
                   : "bg-[#FF5A5F] text-white"
               }`}
             >
-              {openFeedbackCount} baru
+              {openFeedbackCount}
             </span>
           ) : (
             <span
@@ -534,27 +678,54 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Default Home Series Filter Setting */}
-            {availableSeries.length > 0 && (
-              <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
+            {/* Default Home Filters Setting (Category + Series) */}
+            {(availableCategories.length > 0 || availableSeries.length > 0) && (
+              <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
                 <div className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200">
                   <Clapperboard className="w-4 h-4 text-[#FF5A5F] shrink-0" />
-                  <span>Filter Default Home (Serial / Film):</span>
+                  <span>Filter Default Home:</span>
                 </div>
-                <select
-                  value={defaultHomeSeries}
-                  disabled={savingDefaultSeries}
-                  onChange={(e) => handleChangeDefaultSeries(e.target.value)}
-                  aria-label="Filter default Serial atau Film di Home Page"
-                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 border-stone-200 dark:border-[#343B54] bg-stone-50 dark:bg-[#1D2130] text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#FF5A5F] cursor-pointer disabled:opacity-60"
-                >
-                  <option value="">Semua (Default)</option>
-                  {availableSeries.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-stone-400">
+                      Kategori:
+                    </span>
+                    <select
+                      value={defaultHomeCategory}
+                      disabled={savingDefaultFilter}
+                      onChange={(e) => handleChangeDefaultCategory(e.target.value)}
+                      aria-label="Filter default Kategori di Home Page"
+                      className="px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 border-stone-200 dark:border-[#343B54] bg-stone-50 dark:bg-[#1D2130] text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#FF5A5F] cursor-pointer disabled:opacity-60"
+                    >
+                      <option value="">Semua (Default)</option>
+                      {availableCategories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-stone-400">
+                      Serial / Film:
+                    </span>
+                    <select
+                      value={defaultHomeSeries}
+                      disabled={savingDefaultFilter}
+                      onChange={(e) => handleChangeDefaultSeries(e.target.value)}
+                      aria-label="Filter default Serial atau Film di Home Page"
+                      className="px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 border-stone-200 dark:border-[#343B54] bg-stone-50 dark:bg-[#1D2130] text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#FF5A5F] cursor-pointer disabled:opacity-60"
+                    >
+                      <option value="">Semua (Default)</option>
+                      {availableSeries.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -592,79 +763,7 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
-            {totalVideoPages > 1 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                <p className="text-xs font-bold text-stone-400 tabular-nums">
-                  Halaman {safeVideoPage} dari {totalVideoPages} ({filteredVideos.length} video)
-                </p>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={safeVideoPage <= 1}
-                    onClick={() => setVideoPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span className="hidden sm:inline">Sebelumnya</span>
-                  </button>
-
-                  <div className="flex items-center gap-1">
-                    {Array.from({ length: totalVideoPages }, (_, idx) => idx + 1)
-                      .filter((p) => {
-                        if (totalVideoPages <= 7) return true;
-                        return (
-                          p === 1 ||
-                          p === totalVideoPages ||
-                          Math.abs(p - safeVideoPage) <= 1
-                        );
-                      })
-                      .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
-                        if (idx > 0 && p - arr[idx - 1] > 1) {
-                          acc.push("ellipsis");
-                        }
-                        acc.push(p);
-                        return acc;
-                      }, [])
-                      .map((item, idx) =>
-                        item === "ellipsis" ? (
-                          <span
-                            key={`ellipsis-${idx}`}
-                            className="px-1.5 text-xs font-bold text-stone-400"
-                          >
-                            …
-                          </span>
-                        ) : (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => setVideoPage(item)}
-                            className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
-                              item === safeVideoPage
-                                ? "bg-[#FF5A5F] text-white shadow-xs"
-                                : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
-                            }`}
-                          >
-                            {item}
-                          </button>
-                        )
-                      )}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={safeVideoPage >= totalVideoPages}
-                    onClick={() =>
-                      setVideoPage((p) => Math.min(totalVideoPages, p + 1))
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                  >
-                    <span className="hidden sm:inline">Berikutnya</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
+            {videoPagination}
 
             {filteredVideos.length === 0 ? (
               <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] p-10 text-center space-y-2.5 shadow-xs">
@@ -784,6 +883,8 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             )}
+
+            {videoPagination}
           </div>
         )
       ) : activeTab === "requests" ? (
