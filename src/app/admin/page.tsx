@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Edit3,
   ExternalLink,
   Film,
   Plus,
+  RefreshCw,
   ShieldAlert,
   Trash2,
   Eye,
@@ -67,6 +68,43 @@ export default function AdminDashboardPage() {
   const [videoSearch, setVideoSearch] = useState("");
   const [videoPage, setVideoPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchAdminData = useCallback(async (showToast = false) => {
+    if (showToast) setRefreshing(true);
+    try {
+      const [vidJson, reqJson, fbJson, settingsJson] = await Promise.all([
+        fetch("/api/admin/videos", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { data: [] }))
+          .catch(() => ({ data: [] })),
+        fetch("/api/requests", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { data: [] }))
+          .catch(() => ({ data: [] })),
+        fetch("/api/feedback", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { data: [] }))
+          .catch(() => ({ data: [] })),
+        fetch("/api/admin/settings", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { default_home_series: null }))
+          .catch(() => ({ default_home_series: null })),
+      ]);
+
+      if (Array.isArray(vidJson.data)) setVideos(vidJson.data);
+      if (Array.isArray(reqJson.data)) setRequests(reqJson.data);
+      if (Array.isArray(fbJson.data)) setFeedbacks(fbJson.data);
+      setDefaultHomeSeries(settingsJson?.default_home_series || "");
+
+      if (showToast) {
+        toast.success("Data panel admin berhasil diperbarui.");
+      }
+    } catch {
+      if (showToast) {
+        toast.error("Gagal memuat ulang data panel admin.");
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -75,28 +113,8 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    Promise.all([
-      fetch("/api/admin/videos")
-        .then((r) => (r.ok ? r.json() : { data: [] }))
-        .catch(() => ({ data: [] })),
-      fetch("/api/requests")
-        .then((r) => (r.ok ? r.json() : { data: [] }))
-        .catch(() => ({ data: [] })),
-      fetch("/api/feedback")
-        .then((r) => (r.ok ? r.json() : { data: [] }))
-        .catch(() => ({ data: [] })),
-      fetch("/api/admin/settings")
-        .then((r) => (r.ok ? r.json() : { default_home_series: null }))
-        .catch(() => ({ default_home_series: null })),
-    ])
-      .then(([vidJson, reqJson, fbJson, settingsJson]) => {
-        if (Array.isArray(vidJson.data)) setVideos(vidJson.data);
-        if (Array.isArray(reqJson.data)) setRequests(reqJson.data);
-        if (Array.isArray(fbJson.data)) setFeedbacks(fbJson.data);
-        setDefaultHomeSeries(settingsJson?.default_home_series || "");
-      })
-      .finally(() => setLoading(false));
-  }, [authLoading, isAdmin]);
+    fetchAdminData(false);
+  }, [authLoading, isAdmin, fetchAdminData]);
 
   const pendingRequestCount = requests.filter(
     (r) => r.status === "pending"
@@ -361,6 +379,16 @@ export default function AdminDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => fetchAdminData(true)}
+            disabled={refreshing}
+            title="Refresh data"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] disabled:opacity-60 text-sm font-bold transition-colors shadow-xs cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing ? "Memuat..." : "Refresh"}
+          </button>
           <Link
             href="/admin/emails"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262B3D] border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] text-stone-800 dark:text-stone-100 hover:text-[#FF5A5F] text-sm font-bold transition-colors shadow-xs"
@@ -564,6 +592,80 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
+            {totalVideoPages > 1 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <p className="text-xs font-bold text-stone-400 tabular-nums">
+                  Halaman {safeVideoPage} dari {totalVideoPages} ({filteredVideos.length} video)
+                </p>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeVideoPage <= 1}
+                    onClick={() => setVideoPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span className="hidden sm:inline">Sebelumnya</span>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: totalVideoPages }, (_, idx) => idx + 1)
+                      .filter((p) => {
+                        if (totalVideoPages <= 7) return true;
+                        return (
+                          p === 1 ||
+                          p === totalVideoPages ||
+                          Math.abs(p - safeVideoPage) <= 1
+                        );
+                      })
+                      .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
+                        if (idx > 0 && p - arr[idx - 1] > 1) {
+                          acc.push("ellipsis");
+                        }
+                        acc.push(p);
+                        return acc;
+                      }, [])
+                      .map((item, idx) =>
+                        item === "ellipsis" ? (
+                          <span
+                            key={`ellipsis-${idx}`}
+                            className="px-1.5 text-xs font-bold text-stone-400"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => setVideoPage(item)}
+                            className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
+                              item === safeVideoPage
+                                ? "bg-[#FF5A5F] text-white shadow-xs"
+                                : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={safeVideoPage >= totalVideoPages}
+                    onClick={() =>
+                      setVideoPage((p) => Math.min(totalVideoPages, p + 1))
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <span className="hidden sm:inline">Berikutnya</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {filteredVideos.length === 0 ? (
               <div className="bg-white dark:bg-[#262B3D] rounded-2xl border border-stone-200 dark:border-[#343B54] p-10 text-center space-y-2.5 shadow-xs">
                 <Search className="w-8 h-8 text-stone-400 mx-auto" />
@@ -681,80 +783,6 @@ export default function AdminDashboardPage() {
               ))}
               </div>
             </div>
-            )}
-
-            {totalVideoPages > 1 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                <p className="text-xs font-bold text-stone-400 tabular-nums">
-                  Halaman {safeVideoPage} dari {totalVideoPages} ({filteredVideos.length} video)
-                </p>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={safeVideoPage <= 1}
-                    onClick={() => setVideoPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span className="hidden sm:inline">Sebelumnya</span>
-                  </button>
-
-                  <div className="flex items-center gap-1">
-                    {Array.from({ length: totalVideoPages }, (_, idx) => idx + 1)
-                      .filter((p) => {
-                        if (totalVideoPages <= 7) return true;
-                        return (
-                          p === 1 ||
-                          p === totalVideoPages ||
-                          Math.abs(p - safeVideoPage) <= 1
-                        );
-                      })
-                      .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
-                        if (idx > 0 && p - arr[idx - 1] > 1) {
-                          acc.push("ellipsis");
-                        }
-                        acc.push(p);
-                        return acc;
-                      }, [])
-                      .map((item, idx) =>
-                        item === "ellipsis" ? (
-                          <span
-                            key={`ellipsis-${idx}`}
-                            className="px-1.5 text-xs font-bold text-stone-400"
-                          >
-                            …
-                          </span>
-                        ) : (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => setVideoPage(item)}
-                            className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-extrabold tabular-nums transition-all cursor-pointer ${
-                              item === safeVideoPage
-                                ? "bg-[#FF5A5F] text-white shadow-xs"
-                                : "bg-white dark:bg-[#262B3D] border border-stone-200 dark:border-[#343B54] text-stone-600 dark:text-stone-300 hover:border-[#FF5A5F] hover:text-[#FF5A5F]"
-                            }`}
-                          >
-                            {item}
-                          </button>
-                        )
-                      )}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={safeVideoPage >= totalVideoPages}
-                    onClick={() =>
-                      setVideoPage((p) => Math.min(totalVideoPages, p + 1))
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold border border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:border-[#FF5A5F] hover:text-[#FF5A5F] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                  >
-                    <span className="hidden sm:inline">Berikutnya</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
             )}
           </div>
         )

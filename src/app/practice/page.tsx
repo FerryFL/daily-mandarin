@@ -150,7 +150,7 @@ export default function PracticePage() {
   const [hearts, setHearts] = useState(MAX_HEARTS);
   const [breakingHeartIdx, setBreakingHeartIdx] = useState<number | null>(null);
   const [score, setScore] = useState(0);
-  const [showPinyin, setShowPinyin] = useState(true);
+  const [showPinyin, setShowPinyin] = useState(false);
   const [savingResult, setSavingResult] = useState(false);
   const [result, setResult] = useState<CompletionResult | null>(null);
   const [selectedWord, setSelectedWord] = useState<CaptionToken | null>(null);

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Play, Search, Film, Clock, PlusCircle, ArrowRight, Loader2, Clapperboard, Lock, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
+import { Play, Search, Film, Clock, PlusCircle, ArrowRight, Loader2, Clapperboard, Lock, Sparkles, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Tag } from "lucide-react";
 import { HskBadge } from "@/components/HskBadge";
 import { HorizontalScrollStrip } from "@/components/HorizontalScrollStrip";
 import { useAuth } from "@/components/AuthProvider";
@@ -15,6 +15,118 @@ import {
 } from "@/types/mandarin";
 
 const VIDEOS_PER_PAGE = 9;
+
+interface FilterPillOption {
+  key: string;
+  label: string;
+  count: number;
+}
+
+interface FilterPillRowProps {
+  icon: React.ReactNode;
+  label: string;
+  options: FilterPillOption[];
+  selected: string;
+  onSelect: (key: string) => void;
+  allLabel: string;
+  showMoreLabel: string;
+  showLessLabel: string;
+}
+
+function FilterPillRow({
+  icon,
+  label,
+  options,
+  selected,
+  onSelect,
+  allLabel,
+  showMoreLabel,
+  showLessLabel,
+}: FilterPillRowProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [hasOverflow, setHasOverflow] = useState(false);
+
+  const pills = (
+    <>
+      <button
+        type="button"
+        onClick={() => onSelect("all")}
+        className={`shrink-0 px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+          selected === "all"
+            ? "bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs"
+            : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
+        }`}
+      >
+        {allLabel}
+      </button>
+      {options.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          onClick={() => onSelect(selected === item.key ? "all" : item.key)}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            selected === item.key
+              ? "bg-[#FF5A5F] text-white shadow-xs"
+              : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
+          }`}
+        >
+          <span>{item.label}</span>
+          <span
+            className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md tabular-nums ${
+              selected === item.key
+                ? "bg-white/20 text-white"
+                : "bg-stone-200/80 dark:bg-[#262B3D] text-stone-500 dark:text-stone-400"
+            }`}
+          >
+            {item.count}
+          </span>
+        </button>
+      ))}
+    </>
+  );
+
+  return (
+    <div className="pt-2.5 border-t border-stone-100 dark:border-[#343B54] space-y-1.5">
+      <div className="flex items-start gap-2">
+        <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 py-1 leading-4 whitespace-nowrap">
+          {icon}
+          {label}
+        </span>
+
+        {expanded ? (
+          <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
+            {pills}
+          </div>
+        ) : (
+          <HorizontalScrollStrip
+            className="flex-1 min-w-0"
+            scrollClassName="flex items-center gap-1.5 pb-0.5"
+            onOverflowChange={setHasOverflow}
+          >
+            {pills}
+          </HorizontalScrollStrip>
+        )}
+      </div>
+
+      {(hasOverflow || expanded) && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-stone-500 dark:text-stone-400 hover:text-[#FF5A5F] hover:bg-stone-100 dark:hover:bg-[#1D2130] transition-colors cursor-pointer"
+          >
+            <span>{expanded ? showLessLabel : showMoreLabel}</span>
+            {expanded ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface VideoCatalogProps {
   videos: MandarinVideo[];
@@ -32,6 +144,7 @@ export function VideoCatalog({
   const isEn = lang === "en";
   const isGuest = !authLoading && !user;
   const [selectedHsk, setSelectedHsk] = useState<HskLevel | "all">("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedSeries, setSelectedSeries] = useState<string>(() => {
     const normalized = defaultSeries?.trim().toLowerCase();
     if (!normalized || normalized === "all") return "all";
@@ -57,11 +170,36 @@ export function VideoCatalog({
     }
   }, [hskVersion, selectedHsk]);
 
+  const categoryOptions = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+
+    for (const v of videos) {
+      const raw = v.category?.trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.count++;
+      } else {
+        map.set(key, { label: raw, count: 1 });
+      }
+    }
+
+    return Array.from(map.entries())
+      .map(([key, val]) => ({ key, ...val }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [videos]);
+
   const seriesOptions = useMemo(() => {
     const map = new Map<string, { label: string; count: number }>();
     let othersCount = 0;
 
     for (const v of videos) {
+      if (selectedCategory !== "all") {
+        const vCategory = v.category?.trim().toLowerCase() ?? "";
+        if (vCategory !== selectedCategory) continue;
+      }
+
       const raw = v.series?.trim();
       if (
         !raw ||
@@ -93,7 +231,7 @@ export function VideoCatalog({
     }
 
     return list;
-  }, [videos, isEn]);
+  }, [videos, selectedCategory, isEn]);
 
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -105,6 +243,10 @@ export function VideoCatalog({
             ? v.hsk_level_max
             : minLvl;
         if (selectedHsk < minLvl || selectedHsk > maxLvl) return false;
+      }
+      if (selectedCategory !== "all") {
+        const vCategory = v.category?.trim().toLowerCase() ?? "";
+        if (vCategory !== selectedCategory) return false;
       }
       if (selectedSeries !== "all") {
         const vSeries = v.series?.trim().toLowerCase() ?? "";
@@ -125,7 +267,7 @@ export function VideoCatalog({
       }
       return true;
     });
-  }, [videos, selectedHsk, selectedSeries, searchQuery]);
+  }, [videos, selectedHsk, selectedCategory, selectedSeries, searchQuery]);
 
   const orderedVideos = useMemo(() => {
     if (!isGuest || !demoVideoId) return filteredVideos;
@@ -144,7 +286,7 @@ export function VideoCatalog({
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedHsk, selectedSeries, searchQuery]);
+  }, [selectedHsk, selectedCategory, selectedSeries, searchQuery]);
 
   // Clamp page if totalPages shrinks
   useEffect(() => {
@@ -176,8 +318,8 @@ export function VideoCatalog({
             </h2>
             <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
               {isEn
-                ? "Filter by HSK level or search your favorites"
-                : "Filter level HSK atau cari judul favoritmu"}
+                ? "Filter by HSK level, category, series, or search your favorites"
+                : "Filter level HSK, kategori, serial, atau cari judul favoritmu"}
             </p>
           </div>
           <span className="text-xs font-semibold text-stone-400 tabular-nums shrink-0">
@@ -232,52 +374,35 @@ export function VideoCatalog({
             </div>
           </div>
 
+          {categoryOptions.length > 0 && (
+            <FilterPillRow
+              icon={<Tag className="w-3.5 h-3.5" />}
+              label={isEn ? "Category:" : "Kategori:"}
+              options={categoryOptions}
+              selected={selectedCategory}
+              onSelect={(cat) => {
+                if (cat !== selectedCategory) {
+                  setSelectedCategory(cat);
+                  setSelectedSeries("all");
+                }
+              }}
+              allLabel={isEn ? "All" : "Semua"}
+              showMoreLabel="Show more"
+              showLessLabel="Show less"
+            />
+          )}
+
           {seriesOptions.length > 0 && (
-            <HorizontalScrollStrip
-              className="pt-2.5 border-t border-stone-100 dark:border-[#343B54]"
-              scrollClassName="flex items-center gap-1.5 pb-0.5"
-            >
-              <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-stone-400 mr-1">
-                <Clapperboard className="w-3.5 h-3.5" />
-                {isEn ? "Series / Movies:" : "Serial / Film:"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedSeries("all")}
-                className={`shrink-0 px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                  selectedSeries === "all"
-                    ? "bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 shadow-xs"
-                    : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
-                }`}
-              >
-                {isEn ? "All" : "Semua"}
-              </button>
-              {seriesOptions.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  onClick={() =>
-                    setSelectedSeries((prev) => (prev === s.key ? "all" : s.key))
-                  }
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                    selectedSeries === s.key
-                      ? "bg-[#FF5A5F] text-white shadow-xs"
-                      : "bg-stone-100 dark:bg-[#1D2130] text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-[#30364D]"
-                  }`}
-                >
-                  <span>{s.label}</span>
-                  <span
-                    className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md tabular-nums ${
-                      selectedSeries === s.key
-                        ? "bg-white/20 text-white"
-                        : "bg-stone-200/80 dark:bg-[#262B3D] text-stone-500 dark:text-stone-400"
-                    }`}
-                  >
-                    {s.count}
-                  </span>
-                </button>
-              ))}
-            </HorizontalScrollStrip>
+            <FilterPillRow
+              icon={<Clapperboard className="w-3.5 h-3.5" />}
+              label={isEn ? "Series / Movies:" : "Serial / Film:"}
+              options={seriesOptions}
+              selected={selectedSeries}
+              onSelect={setSelectedSeries}
+              allLabel={isEn ? "All" : "Semua"}
+              showMoreLabel="Show more"
+              showLessLabel="Show less"
+            />
           )}
         </div>
       </div>

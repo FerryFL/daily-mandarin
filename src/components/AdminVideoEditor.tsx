@@ -28,10 +28,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { HskBadge } from "@/components/HskBadge";
 import { useToast } from "@/components/ToastProvider";
-import {
-  VideoCropper,
-  MAX_CLIP_DURATION_SECONDS,
-} from "@/components/VideoCropper";
+import { VideoCropper } from "@/components/VideoCropper";
 import {
   analyzeVideoHsk,
   extractYoutubeId,
@@ -1048,18 +1045,10 @@ export function AdminVideoEditor({
       return;
     }
 
-    const effectiveEnd =
-      clipEnd !== null
-        ? clipEnd
-        : sourceTotalDuration ?? (durationSeconds ? Number(durationSeconds) : null);
-
-    if (
-      effectiveEnd !== null &&
-      effectiveEnd - clipStart > MAX_CLIP_DURATION_SECONDS
-    ) {
+    if (clipEnd !== null && clipEnd <= clipStart) {
       setStatusMsg({
         type: "error",
-        text: "Durasi video melebihi 30 menit! Gunakan fitur Crop Video di bawah untuk memotong durasi maksimal 30 menit (1800 detik).",
+        text: "Waktu akhir crop harus lebih besar dari waktu mulai.",
       });
       return;
     }
@@ -1594,10 +1583,10 @@ export function AdminVideoEditor({
           </span>
           <div>
             <h2 className="text-base font-extrabold text-stone-900 dark:text-stone-100">
-              Crop Video (Maks. 30 Menit)
+              Crop Video (Opsional)
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Wajib crop jika durasi &gt; 30 menit.
+              Potong bagian video jika perlu, tanpa batas durasi.
             </p>
           </div>
         </div>
@@ -1611,7 +1600,7 @@ export function AdminVideoEditor({
           totalDuration={sourceTotalDuration}
           onTotalDurationDetected={(dur) => {
             setSourceTotalDuration(dur);
-            if (!durationSeconds && dur <= MAX_CLIP_DURATION_SECONDS) {
+            if (!durationSeconds) {
               setDurationSeconds(String(dur));
             }
           }}
@@ -1620,6 +1609,8 @@ export function AdminVideoEditor({
             setClipEnd(end);
             if (end !== null) {
               setDurationSeconds(String(Math.round(end - start)));
+            } else if (sourceTotalDuration !== null) {
+              setDurationSeconds(String(sourceTotalDuration));
             }
           }}
         />

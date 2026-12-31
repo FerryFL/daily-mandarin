@@ -8,6 +8,7 @@ interface HorizontalScrollStripProps {
   className?: string;
   scrollClassName?: string;
   fadeBgClass?: string;
+  onOverflowChange?: (hasOverflow: boolean) => void;
 }
 
 export function HorizontalScrollStrip({
@@ -15,6 +16,7 @@ export function HorizontalScrollStrip({
   className = "",
   scrollClassName = "",
   fadeBgClass = "from-white dark:from-[#262B3D]",
+  onOverflowChange,
 }: HorizontalScrollStripProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -25,7 +27,8 @@ export function HorizontalScrollStrip({
     if (!el) return;
     setCanScrollLeft(el.scrollLeft > 4);
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
+    onOverflowChange?.(el.scrollWidth > el.clientWidth + 4);
+  }, [onOverflowChange]);
 
   useEffect(() => {
     const el = scrollRef.current;

@@ -85,17 +85,17 @@ export function Navbar() {
     <>
       {/* Mobile-only Top Header (hidden on desktop since everything lives in the right sidebar) */}
       <header className="md:hidden sticky top-0 z-40 bg-[#F8F7F5]/90 dark:bg-[#1E2230]/92 backdrop-blur-md border-b-2 border-stone-200 dark:border-[#343B54]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-3">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="w-10 h-10 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all p-1">
+            <span className="w-11 h-11 rounded-2xl bg-[#FF5A5F] text-white flex items-center justify-center shadow-sm border-b-4 border-rose-800 group-hover:scale-105 group-active:translate-y-0.5 transition-all p-1">
               <BrandLogo className="w-full h-full" />
             </span>
             <div className="leading-tight min-w-0">
-              <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-sm sm:text-base block truncate">
+              <span className="font-extrabold text-stone-900 dark:text-stone-100 tracking-tight text-[15px] sm:text-base block truncate">
                 Kawan Mandarin
               </span>
-              <span className="text-[10px] sm:text-[11px] font-medium text-stone-500 dark:text-stone-400 block truncate">
+              <span className="text-[11px] sm:text-xs font-medium text-stone-500 dark:text-stone-400 block truncate">
                 {t.tagline}
               </span>
             </div>
@@ -112,15 +112,15 @@ export function Navbar() {
                 <Link
                   href="/setting"
                   aria-label="Pengaturan"
-                  className="p-2 rounded-2xl border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:text-[#FF5A5F] transition-colors"
+                  className="p-2.5 rounded-2xl border-2 border-stone-200 dark:border-[#343B54] bg-white dark:bg-[#262B3D] text-stone-700 dark:text-stone-200 hover:text-[#FF5A5F] transition-colors"
                 >
-                  <Settings className="w-4 h-4" />
+                  <Settings className="w-[18px] h-[18px]" />
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-extrabold bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 transition-all shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold bg-[#FF5A5F] text-white border-b-4 border-rose-700 hover:bg-rose-500 active:border-b-0 active:translate-y-0.5 transition-all shadow-sm"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
+                  <LogIn className="w-4 h-4" />
                   {t.signIn}
                 </Link>
               </div>
@@ -134,7 +134,7 @@ export function Navbar() {
                   onClick={() => setAccountOpen((v) => !v)}
                   aria-label="Menu akun"
                   aria-expanded={accountOpen}
-                  className="w-9 h-9 rounded-full overflow-hidden border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] bg-white dark:bg-[#262B3D] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-10 h-10 rounded-full overflow-hidden border-2 border-stone-200 dark:border-[#343B54] hover:border-[#FF5A5F] bg-white dark:bg-[#262B3D] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   {user.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -145,7 +145,7 @@ export function Navbar() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <User className="w-4 h-4 text-stone-600 dark:text-stone-300" />
+                    <User className="w-5 h-5 text-stone-600 dark:text-stone-300" />
                   )}
                 </button>
 
@@ -419,7 +419,7 @@ export function Navbar() {
           aria-label="Navigasi utama mobile"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#23283A]/95 backdrop-blur-md border-t-2 border-stone-200 dark:border-[#343B54] shadow-[0_-6px_24px_rgba(0,0,0,0.08)] pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="px-2 pt-3 pb-3.5 grid grid-cols-6 gap-1">
+          <div className="px-2 pt-3 pb-4 grid grid-cols-6 gap-1">
             {mobileDockItems.map((item) => {
               const Icon = item.icon;
               const active = isRouteActive(item.href);
@@ -427,14 +427,14 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-0.5 rounded-2xl transition-all min-w-0 ${
+                  className={`flex flex-col items-center justify-center gap-1.5 py-3 px-0.5 rounded-2xl transition-all min-w-0 ${
                     active
                       ? "bg-[#FF5A5F] text-white shadow-sm"
                       : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100"
                   }`}
                 >
-                  <Icon className="w-[23px] h-[23px] shrink-0" />
-                  <span className="text-[10px] font-extrabold leading-none truncate max-w-full">
+                  <Icon className="w-[26px] h-[26px] shrink-0" />
+                  <span className="text-[11px] font-extrabold leading-none truncate max-w-full">
                     {item.label}
                   </span>
                 </Link>

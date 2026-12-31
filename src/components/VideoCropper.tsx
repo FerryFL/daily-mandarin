@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useRef, useState, useCallback, useEffect, useMemo } from "react";
+import React, { useRef, useState, useCallback, useMemo } from "react";
 import {
-  AlertTriangle,
   CheckCircle2,
   Pause,
   Play,
@@ -18,8 +17,6 @@ import {
 } from "@/components/HybridVideoPlayer";
 import { formatTime } from "@/lib/mandarin/processor";
 import type { VideoSourceType } from "@/types/mandarin";
-
-export const MAX_CLIP_DURATION_SECONDS = 1800; // 30 minutes
 
 type DragMode = "start" | "end" | "window" | "scrub" | null;
 
@@ -83,25 +80,9 @@ export function VideoCropper({
   const resolvedEnd =
     clipEnd !== null
       ? clipEnd
-      : totalDuration
-      ? Math.min(totalDuration, clipStart + MAX_CLIP_DURATION_SECONDS)
-      : Math.min(effectiveTotal, MAX_CLIP_DURATION_SECONDS);
+      : totalDuration ?? effectiveTotal;
 
   const clipLength = Math.max(0, resolvedEnd - clipStart);
-  const exceedsLimit = clipLength > MAX_CLIP_DURATION_SECONDS;
-  const sourceExceedsLimit =
-    totalDuration !== null && totalDuration > MAX_CLIP_DURATION_SECONDS;
-
-  // Auto-clamp initial crop window when a >15m video is loaded and clipEnd isn't set
-  useEffect(() => {
-    if (
-      totalDuration !== null &&
-      totalDuration > MAX_CLIP_DURATION_SECONDS &&
-      clipEnd === null
-    ) {
-      onChangeCrop(0, MAX_CLIP_DURATION_SECONDS);
-    }
-  }, [totalDuration, clipEnd, onChangeCrop]);
 
   const handleTimeUpdate = useCallback(
     (time: number) => {
@@ -121,9 +102,6 @@ export function VideoCropper({
       if (nextEnd <= safeStart + 1) {
         nextEnd = Math.min(effectiveTotal, safeStart + 5);
       }
-      if (nextEnd - safeStart > MAX_CLIP_DURATION_SECONDS) {
-        nextEnd = Math.min(effectiveTotal, safeStart + MAX_CLIP_DURATION_SECONDS);
-      }
       onChangeCrop(Number(safeStart.toFixed(1)), Number(nextEnd.toFixed(1)));
     },
     [effectiveTotal, resolvedEnd, onChangeCrop]
@@ -132,11 +110,7 @@ export function VideoCropper({
   const applyEnd = useCallback(
     (nextEnd: number) => {
       const safeEnd = Math.max(clipStart + 1, Math.min(nextEnd, effectiveTotal));
-      let nextStart = clipStart;
-      if (safeEnd - nextStart > MAX_CLIP_DURATION_SECONDS) {
-        nextStart = Math.max(0, safeEnd - MAX_CLIP_DURATION_SECONDS);
-      }
-      onChangeCrop(Number(nextStart.toFixed(1)), Number(safeEnd.toFixed(1)));
+      onChangeCrop(Number(clipStart.toFixed(1)), Number(safeEnd.toFixed(1)));
     },
     [clipStart, effectiveTotal, onChangeCrop]
   );
@@ -193,11 +167,7 @@ export function VideoCropper({
         0,
         Math.min(sec, resolvedEnd - 1)
       );
-      let nextEnd = resolvedEnd;
-      if (nextEnd - clampedStart > MAX_CLIP_DURATION_SECONDS) {
-        nextEnd = Math.min(effectiveTotal, clampedStart + MAX_CLIP_DURATION_SECONDS);
-      }
-      onChangeCrop(Math.round(clampedStart), Math.round(nextEnd));
+      onChangeCrop(Math.round(clampedStart), Math.round(resolvedEnd));
       return;
     }
 
@@ -207,11 +177,7 @@ export function VideoCropper({
         clipStart + 1,
         Math.min(sec, effectiveTotal)
       );
-      let nextStart = clipStart;
-      if (clampedEnd - nextStart > MAX_CLIP_DURATION_SECONDS) {
-        nextStart = Math.max(0, clampedEnd - MAX_CLIP_DURATION_SECONDS);
-      }
-      onChangeCrop(Math.round(nextStart), Math.round(clampedEnd));
+      onChangeCrop(Math.round(clipStart), Math.round(clampedEnd));
       return;
     }
 
@@ -263,29 +229,13 @@ export function VideoCropper({
     return (
       <div className="rounded-2xl border-2 border-dashed border-stone-300 dark:border-[#3A415A] p-8 text-center text-xs text-stone-500 dark:text-stone-400">
         Masukkan link YouTube atau upload MP4 di atas untuk membuka{" "}
-        <strong>Video Trimmer Studio (maks. 30 menit)</strong>.
+        <strong>Video Trimmer Studio</strong>.
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Warning when original video > 30 minutes */}
-      {sourceExceedsLimit && (
-        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-[#FF5A5F] flex items-start gap-2.5 text-xs text-rose-900 dark:text-rose-200">
-          <AlertTriangle className="w-4 h-4 text-[#FF5A5F] shrink-0 mt-0.5" />
-          <div>
-            <p className="font-extrabold">
-              Video asli berdurasi {formatTimecode(totalDuration)} (melebihi batas 30:00)!
-            </p>
-            <p className="mt-0.5 opacity-90">
-              Geser handle kiri/kanan pada timeline di bawah untuk memotong durasi maksimal{" "}
-              <strong>30 menit (30:00)</strong>.
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* Studio Editor Frame */}
       <div className="rounded-3xl bg-[#161925] border-2 border-[#343B54] overflow-hidden shadow-lg text-stone-100">
         {/* Top Studio Monitor Bar */}
@@ -300,24 +250,9 @@ export function VideoCropper({
             </span>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
-              exceedsLimit
-                ? "bg-[#FF5A5F] text-white"
-                : "bg-[#262B3D] border border-[#3A415A] text-stone-100"
-            }`}
-          >
-            {exceedsLimit ? (
-              <>
-                <AlertTriangle className="w-3.5 h-3.5" />
-                {formatTimecode(clipLength)} / 30:00 MAX
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                Durasi Clip: {formatTimecode(clipLength)} / 30:00
-              </>
-            )}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-[#262B3D] border border-[#3A415A] text-stone-100">
+            <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
+            Durasi Clip: {formatTimecode(clipLength)}
           </span>
         </div>
 
@@ -433,13 +368,8 @@ export function VideoCropper({
             </button>
             <button
               type="button"
-              onClick={() =>
-                onChangeCrop(
-                  0,
-                  Math.min(effectiveTotal, MAX_CLIP_DURATION_SECONDS)
-                )
-              }
-              title="Reset crop"
+              onClick={() => onChangeCrop(0, null)}
+              title="Reset crop (video penuh)"
               className="p-1.5 rounded-xl bg-[#262B3D] hover:bg-[#323850] text-stone-400 hover:text-white cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
